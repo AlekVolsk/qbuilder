@@ -656,7 +656,9 @@ abstract class Condition
         $driver = $this->getDriver();
         $escapedValue = $driver->escapeLikePattern($value);
         $pattern = $driver->quoteValue($this->applyLikeBoundary($escapedValue, $boundary));
-        $escapeClause = $escapedValue === $value ? '' : $driver->getLikeEscapeClause();
+        $escapeClause = $escapedValue !== $value || str_contains($value, '\\')
+            ? $driver->getLikeEscapeClause()
+            : '';
 
         $this->addRawCondition($this->formatFieldName($field) . ' ' . $operator . ' ' . $pattern . $escapeClause);
 

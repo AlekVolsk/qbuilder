@@ -13,6 +13,8 @@ namespace QBuilder;
  */
 class QbConsts
 {
+    public const string TRIM_CHARACTERS = " \f\n\r\t\v\x00";
+
     /** Default driver. */
     public const string DRIVER_PDO_MYSQL = 'pdomysql';
     public const string DRIVER_MYSQL = 'mysql';

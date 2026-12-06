@@ -158,7 +158,7 @@ final class SqlSecurity
         string $operator,
         string $driver = QbConsts::DRIVER_PDO_MYSQL
     ): string {
-        $operatorUpper = strtoupper(trim($operator));
+        $operatorUpper = strtoupper(trim($operator, QbConsts::TRIM_CHARACTERS));
         $validOperators = self::getValidComparisonOperators($driver);
 
         if (! \in_array($operatorUpper, $validOperators, true)) {

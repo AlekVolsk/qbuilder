@@ -43,7 +43,7 @@
         "phpstan/phpstan-strict-rules": "^2.0",
         "shipmonk/dead-code-detector": "^1.4",
         "spaze/phpstan-disallowed-calls": "^4.14",
-        "testo/testo": "^0.10.55"
+        "testo/testo": "^0.10"
     },
     "autoload": {
         "psr-4": {
@@ -60,6 +60,7 @@
         "test": "testo",
         "test:unit": "testo --suite=Unit",
         "test:integration": "testo --suite=Integration",
+        "test:security": "testo --suite=Security",
         "test:coverage-clover": "testo --coverage --coverage-clover=build-dev/coverage/clover.xml",
         "phpstan": "phpstan analyse",
         "phpstan:baseline": "phpstan analyse --generate-baseline",

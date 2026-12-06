@@ -153,7 +153,7 @@ class Field
      */
     protected function validateAndDetectExpression(): void
     {
-        $trimmed = trim($this->name);
+        $trimmed = trim($this->name, QbConsts::TRIM_CHARACTERS);
 
         if ('' === $trimmed) {
             throw new InvalidIdentifierException('Field name cannot be empty');

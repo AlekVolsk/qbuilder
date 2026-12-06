@@ -7,6 +7,7 @@ namespace QBuilder\Builder;
 use QBuilder\Drivers\DriverInterface;
 use QBuilder\Exceptions\InvalidIdentifierException;
 use QBuilder\Exceptions\InvalidQueryException;
+use QBuilder\QbConsts;
 use QBuilder\QueryBuilder;
 use QBuilder\Services\SqlSecurity;
 
@@ -289,7 +290,7 @@ abstract class AbstractConflictBuilder implements ConflictBuilderInterface
                 throw new InvalidQueryException("Increment/decrement value must be numeric, '{$value}' given");
             }
 
-            return trim($value);
+            return trim($value, QbConsts::TRIM_CHARACTERS);
         }
 
         if (\is_float($value) && ! is_finite($value)) {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace QBuilder\Services;
 
+use QBuilder\QbConsts;
+
 /**
  * Service for SQL query compaction.
  *
@@ -82,7 +84,7 @@ final class SqlCompactor
             ++$i;
         }
 
-        return trim($result);
+        return trim($result, QbConsts::TRIM_CHARACTERS);
     }
 
     /**

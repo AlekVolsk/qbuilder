@@ -1,10 +1,21 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
-
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
 ## [Unreleased]
+
+### Added
+
+- `QbConsts::TRIM_CHARACTERS`: explicit whitespace characters, including form feed, for consistent trimming across supported PHP versions
+- Development: a separate Security suite (`composer test:security`) checks input rejection, literal value handling, query isolation and data integrity, with live execution on SQLite, MySQL and PostgreSQL
+- Development: `tests/README.md` documents test commands, database connection variables and skipped tests
+
+### Fixed
+
+- `like()` / `notLike()` use an explicit escape clause for search strings containing backslashes, including strings without `%`, `_` or `!`, so MySQL and PostgreSQL treat backslashes as literal search characters
+
+### Changed
+
+- All `trim()` calls use `QbConsts::TRIM_CHARACTERS`, independent of PHP's default character set
+- Development: the Testo version constraint is `^0.10`
 
 ## [2.0.0] - 2026-10-06
 
@@ -75,7 +86,3 @@ First stable release. Requires PHP 8.4+.
 - `QueryBuilder::setServerVersion()` / `DriverInterface::setServerVersion()` for version-dependent syntax; MySQL 8.0.19+ uses the `INSERT ... AS new` row alias instead of deprecated `VALUES()` in `ON DUPLICATE KEY UPDATE`
 - `DriverInterface::formatValue()`: SQL literals are formatted by PHP type, numeric-looking strings stay quoted, `false` is emitted as `0`, PostgreSQL booleans as `TRUE` / `FALSE`, `INF` / `NAN` throw `InvalidQueryException`
 - Security: identifier validation, dialect-safe string escaping (MySQL doubles quotes and stays safe under `NO_BACKSLASH_ESCAPES`, PostgreSQL emits `E'...'` for values with backslashes), LIKE escaping with an explicit `ESCAPE` clause independent of server settings
-
-[Unreleased]: https://github.com/alekvolsk/qbuilder/compare/v2.0.0...HEAD
-[2.0.0]: https://github.com/alekvolsk/qbuilder/compare/v1.0.0...v2.0.0
-[1.0.0]: https://github.com/alekvolsk/qbuilder/releases/tag/v1.0.0

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Condition;
 
 use QBuilder\Exceptions\InvalidQueryException;
+use QBuilder\QbConsts;
 use QBuilder\QueryBuilder;
 use QBuilder\Services\SqlSecurity;
 
@@ -219,7 +220,7 @@ class ConditionBuilder extends Condition
             $builtCondition = $group->build();
 
             if ('' !== $builtCondition && '0' !== $builtCondition) {
-                $this->addRawCondition(trim($builtCondition));
+                $this->addRawCondition(trim($builtCondition, QbConsts::TRIM_CHARACTERS));
             }
 
             return $this;
@@ -261,7 +262,7 @@ class ConditionBuilder extends Condition
             $builtCondition = $group->build();
 
             if ('' !== $builtCondition && '0' !== $builtCondition) {
-                $this->addRawCondition(trim($builtCondition));
+                $this->addRawCondition(trim($builtCondition, QbConsts::TRIM_CHARACTERS));
             }
 
             return $this;
@@ -283,7 +284,7 @@ class ConditionBuilder extends Condition
             $builtCondition = $this->build();
 
             if ('' !== $builtCondition && '0' !== $builtCondition) {
-                $this->parent->addRawCondition(trim($builtCondition));
+                $this->parent->addRawCondition(trim($builtCondition, QbConsts::TRIM_CHARACTERS));
             }
 
             return $this->parent->end();

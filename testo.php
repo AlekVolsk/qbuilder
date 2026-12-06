@@ -15,11 +15,15 @@ return new ApplicationConfig(
     suites: [
         new SuiteConfig(
             name: 'Unit',
-            location: new FinderConfig(include: ['tests'], exclude: ['tests/Integration']),
+            location: new FinderConfig(include: ['tests'], exclude: ['tests/Integration', 'tests/Security']),
         ),
         new SuiteConfig(
             name: 'Integration',
             location: ['tests/Integration'],
+        ),
+        new SuiteConfig(
+            name: 'Security',
+            location: ['tests/Security'],
         ),
     ],
 );
