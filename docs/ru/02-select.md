@@ -143,6 +143,32 @@ $qb->select('country')
 // SELECT DISTINCT `country` FROM `users`
 ```
 
+## FOR UPDATE
+
+`forUpdate()` запрашивает блокировку для последующего изменения выбранных строк. Выполняйте `SELECT` и последующий `UPDATE` в одной транзакции на одном соединении. Билдер только формирует SQL. При автокоммите блокировка не защитит следующий запрос.
+
+```php
+$sql = $qb->select('id', 'balance')
+    ->from('accounts')
+    ->where()->eq('id', 123)->end()
+    ->forUpdate()
+    ->build(true);
+
+// MySQL: SELECT `id`, `balance` FROM `accounts` WHERE (`id` = 123) FOR UPDATE
+```
+
+| СУБД | SQL и ограничения |
+|---|---|
+| MySQL / MariaDB | `FOR UPDATE` после `LIMIT`. Для блокировки внутри подзапроса вызовите `forUpdate()` на самом подзапросе. В `UNION` билдер заключает в скобки каждую ветку с блокировкой. |
+| PostgreSQL | `FOR UPDATE` после `LIMIT` / `OFFSET` или `FETCH`. Нельзя сочетать с `DISTINCT`, `GROUP BY`, `HAVING`, `LEFT` / `RIGHT` / `FULL JOIN` и применять к веткам `UNION`. |
+| Oracle | `FOR UPDATE` только во внешнем `SELECT`, без `DISTINCT`, `GROUP BY`, `HAVING`, `UNION`, `OFFSET` и `WITH TIES`. `limit(n)` даёт `FETCH FIRST n ROWS ONLY FOR UPDATE` без проверки версии сервера. Это сочетание описано в документации [26ai](https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/SELECT.html), но запрещено в [19c](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SELECT.html). |
+| MS SQL Server | `WITH (UPDLOCK)` после имени или алиаса каждой таблицы в `FROM` и `JOIN` текущего `SELECT`. С `forceIndex('ix')` получается `WITH (UPDLOCK, INDEX([ix]))`. Хинт не ставится на алиас подзапроса. Если источники — только подзапросы, вызовите `forUpdate()` внутри них. |
+| SQLite, ClickHouse | Блокирующее чтение через `forUpdate()` не поддерживается. |
+
+Вызов вне `SELECT` бросает `InvalidQueryException`, сборка без `FROM` — `MissingRequirementException`. Если диалект не поддерживает блокировку или её сочетание с другими конструкциями, билдер бросает `UnsupportedFeatureException`, а не убирает блокировку. Для веток рекурсивного CTE действуют правила `UNION ALL`.
+
+Билдер проверяет структуру запроса, но не разбирает произвольные SQL-выражения и готовые строки в `union()->add()`. В частности, PostgreSQL и Oracle не допускают `FOR UPDATE` с агрегатами, PostgreSQL — также с оконными функциями. Область блокировки зависит от СУБД и плана выполнения: `forUpdate()` не гарантирует блокировку только одной таблицы или только возвращённых строк.
+
 ---
 
 [← Введение и быстрый старт](01-getting-started.md) · [Содержание](index.md) · [WHERE условия →](03-where.md)

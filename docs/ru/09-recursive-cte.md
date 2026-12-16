@@ -4,11 +4,11 @@
 
 ## Поддержка СУБД
 
-- ✅ MySQL 8.0+
-- ✅ MariaDB 10.2+
-- ✅ PostgreSQL
-- ✅ MS SQL Server
-- ✅ Oracle
+- ✔️ MySQL 8.0+
+- ✔️ MariaDB 10.2+
+- ✔️ PostgreSQL
+- ✔️ MS SQL Server
+- ✔️ Oracle
 - ❌ ClickHouse (не поддерживает рекурсивные CTE)
 - ❌ SQLite 3.8.3+ (поддержка ограничена)
 

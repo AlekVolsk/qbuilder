@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Drivers\Mssql;
 
 use QBuilder\Drivers\AbstractSqlBuilder;
+use QBuilder\Exceptions\UnsupportedFeatureException;
 
 /**
  * SQL query builder for MS SQL Server.
@@ -19,6 +20,16 @@ final class MssqlSqlBuilder extends AbstractSqlBuilder
     #[\Override]
     public function buildSelect(): string
     {
+        if (
+            $this->queryBuilder->isForUpdate()
+            && $this->queryBuilder->isFromSubquery()
+            && [] === $this->queryBuilder->getJoinClauses()
+        ) {
+            throw new UnsupportedFeatureException(
+                'MS SQL Server needs a direct table for UPDLOCK. Use forUpdate() inside the subquery'
+            );
+        }
+
         $sql = 'SELECT ';
 
         if ($this->queryBuilder->getDistinctEnabled()) {

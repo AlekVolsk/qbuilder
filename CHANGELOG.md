@@ -1,5 +1,16 @@
 # Changelog
 
+## [2.1.0] - 2026-12-16
+
+### Added
+
+- `QueryBuilder::forUpdate()` for locking reads: `FOR UPDATE` on MySQL/MariaDB, PostgreSQL and Oracle, and `WITH (UPDLOCK)` on MS SQL Server. SQLite and ClickHouse throw `UnsupportedFeatureException`.
+- `updateIncrement()` and `updateDecrement()` for numeric column arithmetic, `updateDateAdd()` and `updateDateSub()` for calendar shifts by an integer with a `QbConsts::INTERVAL_*` unit or a `DateInterval`. The last assignment to each field wins, including assignments from `updateRow()`.
+
+### Fixed
+
+- `updateFromSelect()` and `deleteFromSelect()` restrict changes to rows matching both the subquery and the entire `where()` group, including `OR` branches. Dropping either filter could update or delete unintended rows.
+
 ## [2.0.1] - 2026-12-06
 
 ### Added

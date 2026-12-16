@@ -4,11 +4,11 @@ Recursive CTEs (Common Table Expressions) let you work with hierarchical data su
 
 ## Database Support
 
-- ✅ MySQL 8.0+
-- ✅ MariaDB 10.2+
-- ✅ PostgreSQL
-- ✅ MS SQL Server
-- ✅ Oracle
+- ✔️ MySQL 8.0+
+- ✔️ MariaDB 10.2+
+- ✔️ PostgreSQL
+- ✔️ MS SQL Server
+- ✔️ Oracle
 - ❌ ClickHouse (does not support recursive CTEs)
 - ❌ SQLite 3.8.3+ (support is limited)
 

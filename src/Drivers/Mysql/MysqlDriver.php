@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Drivers\Mysql;
 
 use QBuilder\Builder\ConflictBuilderInterface;
+use QBuilder\Builder\IntervalUnit;
 use QBuilder\Drivers\AbstractDriver;
 use QBuilder\Drivers\SqlBuilderInterface;
 use QBuilder\Exceptions\UnsupportedFeatureException;
@@ -55,6 +56,15 @@ final class MysqlDriver extends AbstractDriver
     public function escapeValue(string $value): string
     {
         return str_replace(['\\', "'"], ['\\\\', "''"], $value);
+    }
+
+    public function buildDateShift(string $expression, int $amount, IntervalUnit $unit): string
+    {
+        $function = $amount < 0 ? 'DATE_SUB' : 'DATE_ADD';
+
+        $interval = $this->formatValue(abs($amount)) . ' ' . $unit->value;
+
+        return $function . '(' . $expression . ', INTERVAL ' . $interval . ')';
     }
 
     public function getLimitSql(int $limit, ?int $offset = null, bool $withTies = false): string
@@ -115,7 +125,8 @@ final class MysqlDriver extends AbstractDriver
     }
 
     #[\Override]
-    public function buildIndexHints(array $hints): string
+    // phpcs:ignore SlevomatCodingStandard.Functions.UnusedParameter -- FOR UPDATE follows LIMIT, not the table
+    public function buildIndexHints(array $hints, bool $forUpdate = false): string
     {
         $sql = '';
 

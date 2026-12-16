@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Drivers\Clickhouse;
 
 use QBuilder\Builder\ConflictBuilderInterface;
+use QBuilder\Builder\IntervalUnit;
 use QBuilder\Drivers\AbstractDriver;
 use QBuilder\Drivers\SqlBuilderInterface;
 use QBuilder\Exceptions\UnsupportedFeatureException;
@@ -81,6 +82,13 @@ final class ClickhouseDriver extends AbstractDriver
     public function unionOperator(bool $all): string
     {
         return $all ? 'UNION ALL' : 'UNION DISTINCT';
+    }
+
+    public function buildDateShift(string $expression, int $amount, IntervalUnit $unit): string
+    {
+        $function = ($amount < 0 ? 'subtract' : 'add') . $unit->name . 's';
+
+        return $function . '(' . $expression . ', ' . $this->formatValue(abs($amount)) . ')';
     }
 
     public function getLimitSql(int $limit, ?int $offset = null, bool $withTies = false): string

@@ -4,7 +4,7 @@
 
 ### 1. Always Use Field for Complex Queries
 
-**✅ CORRECT:**
+**✔️ CORRECT:**
 
 ```php
 use QBuilder\Condition\Field;
@@ -23,7 +23,7 @@ $qb->select('users.id', 'users.name AS user_name');
 
 ### 2. Use Aliases for Readability
 
-**✅ CORRECT:**
+**✔️ CORRECT:**
 
 ```php
 use QBuilder\Condition\ConditionJoin;
@@ -39,7 +39,7 @@ $qb->select(
 
 ### 3. Group Complex Conditions
 
-**✅ CORRECT:**
+**✔️ CORRECT:**
 
 ```php
 $qb->where()
@@ -54,7 +54,7 @@ $qb->where()
 
 ### 4. Use Subqueries for Complex Logic
 
-**✅ CORRECT:**
+**✔️ CORRECT:**
 
 ```php
 $activeUsersSubquery = $qb->subQuery()
@@ -71,7 +71,7 @@ $qb->where()
 
 ### 5. Always Call end() for Conditions
 
-**✅ CORRECT:**
+**✔️ CORRECT:**
 
 ```php
 $qb->where()
@@ -114,10 +114,10 @@ $type = $qb->getType();  // 'SELECT', 'INSERT', 'UPDATE', 'DELETE'
 
 ## Cheat Sheet
 
-- ✅ Always use QueryBuilder instead of string concatenation
-- ✅ Use `Field::set()` for fields with tables and aliases
-- ✅ Choose the syntax (standard or closures) depending on the task
-- ✅ Use subqueries for complex logic
+- ✔️ Always use QueryBuilder instead of string concatenation
+- ✔️ Use `Field::set()` for fields with tables and aliases
+- ✔️ Choose the syntax (standard or closures) depending on the task
+- ✔️ Use subqueries for complex logic
 - ⚠️ Use `raw()` methods **only with trusted data** - they bypass SQL injection protection!
 
 ---

@@ -71,6 +71,33 @@ final class StatementExecutionTest
     }
 
     #[DataProvider('provideAllEngines')]
+    public function testComputedUpdateUsesStoredValues(string $engine): void
+    {
+        $tables = ['qbt_calc' => 'id INT PRIMARY KEY, n INT, amount DECIMAL(8, 2), expires_at TIMESTAMP'];
+        $this->withTables($engine, $tables, function (\PDO $pdo, string $driver): void {
+            $pdo->exec("INSERT INTO qbt_calc VALUES (1, 4, 10.75, '2024-02-28 23:30:00'), "
+                . "(2, NULL, NULL, NULL), (3, 8, 1.25, '2026-01-01 00:00:00')");
+            $qb = new QueryBuilder($driver);
+            $sql = $qb->update('qbt_calc')->updateRow(['n' => 100, 'amount' => 0, 'expires_at' => null])
+                ->updateIncrement('n')->updateDecrement('amount', 1.5)
+                ->updateDateAdd('expires_at', new \DateInterval('P1DT2H'))
+                ->where()->lt('id', 3)->end()->build()
+            ;
+            $pdo->exec($sql);
+            $read = 'SELECT n, amount, expires_at FROM qbt_calc ORDER BY id';
+            Assert::same($this->rows($pdo, $read), [
+                ['5', '9.25', '2024-03-01 01:30:00'],
+                [null, null, null],
+                ['8', '1.25', '2026-01-01 00:00:00'],
+            ]);
+
+            $pdo->exec($qb->update('qbt_calc')->updateDateSub('expires_at', 1, QbConsts::INTERVAL_WEEK)
+                ->where()->eq('id', 1)->end()->build());
+            Assert::same($this->rows($pdo, 'SELECT expires_at FROM qbt_calc WHERE id = 1'), [['2024-02-23 01:30:00']]);
+        });
+    }
+
+    #[DataProvider('provideAllEngines')]
     public function testUpdateAndDeleteFromSelect(string $engine): void
     {
         $this->withTables($engine, [
@@ -96,6 +123,45 @@ final class StatementExecutionTest
 
             Assert::same($this->rows($pdo, 'SELECT id FROM qbt_a ORDER BY id'), [['1'], ['2']]);
         });
+    }
+
+    #[DataProvider('provideFilteredMutations')]
+    public function testFromSelectIntersectsTheEntireWhereGroup(string $engine, bool $delete): void
+    {
+        $tables = [
+            'qbt_items' => 'item_id INT PRIMARY KEY, active INT, flagged INT, qty INT',
+            'qbt_batch' => 'id INT',
+        ];
+        $this->withTables($engine, $tables, function (\PDO $pdo, string $driver) use ($delete): void {
+            $pdo->exec('INSERT INTO qbt_items VALUES '
+                . '(1, 1, 0, 0), (2, 0, 1, 0), (3, 0, 0, 0), (4, 1, 0, 0), (5, 0, 1, 0), (6, 0, 0, 0)');
+            $pdo->exec('INSERT INTO qbt_batch VALUES (1), (2), (3)');
+
+            $qb = new QueryBuilder($driver);
+            $source = $qb->subQuery()->select('id')->from('qbt_batch');
+            $mutation = $delete
+                ? $qb->deleteFromSelect('qbt_items', $source, 'item_id')
+                : $qb->updateFromSelect('qbt_items', $source, ['qty' => 2], 'item_id');
+            $sql = $mutation->where()->eq('active', 1)->or()->eq('flagged', 1)->end()->build();
+            $pdo->exec($sql);
+
+            $untouched = [['3', '0'], ['4', '0'], ['5', '0'], ['6', '0']];
+            Assert::same(
+                $this->rows($pdo, 'SELECT item_id, qty FROM qbt_items ORDER BY item_id'),
+                $delete ? $untouched : [['1', '2'], ['2', '2'], ...$untouched]
+            );
+        });
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function provideFilteredMutations(): iterable
+    {
+        foreach (self::provideAllEngines() as $name => [$engine]) {
+            yield $name . ' UPDATE' => [$engine, false];
+            yield $name . ' DELETE' => [$engine, true];
+        }
     }
 
     #[DataProvider('provideConflictEngines')]
@@ -163,6 +229,52 @@ final class StatementExecutionTest
 
             Assert::same($this->rows($pdo, $sql), [['1'], ['2'], ['3']]);
         });
+    }
+
+    #[DataProvider('provideLockingEngines')]
+    public function testForUpdateBlocksConcurrentWriteUntilRollback(string $engine): void
+    {
+        $tables = ['qbt_lock' => 'id INT PRIMARY KEY, v INT'];
+        $this->withTables($engine, $tables, function (\PDO $pdo, string $driver) use ($engine): void {
+            [$writer] = $this->connect($engine);
+            $writer->exec(self::MYSQL === $engine ? 'SET innodb_lock_wait_timeout = 1' : "SET lock_timeout = '500ms'");
+            $pdo->exec('INSERT INTO qbt_lock VALUES (1, 0), (2, 0)');
+            $sql = (new QueryBuilder($driver))->select('id')->from('qbt_lock')
+                ->where()->eq('id', 1)->end()->limit(1)->forUpdate()->build()
+            ;
+            $update = 'UPDATE qbt_lock SET v = 1 WHERE id = 1';
+
+            $pdo->beginTransaction();
+
+            try {
+                Assert::same($this->rows($pdo, $sql), [['1']]);
+                Assert::same($writer->exec('UPDATE qbt_lock SET v = 1 WHERE id = 2'), 1);
+
+                try {
+                    $writer->exec($update);
+                    Assert::fail('Concurrent UPDATE succeeded while the selected row was locked');
+                } catch (\PDOException $error) {
+                    if (self::MYSQL === $engine) {
+                        Assert::same($error->errorInfo[1] ?? null, 1205);
+                    } else {
+                        Assert::same($error->getCode(), '55P03');
+                    }
+                }
+            } finally {
+                $pdo->rollBack();
+            }
+
+            Assert::same($writer->exec($update), 1);
+        });
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function provideLockingEngines(): iterable
+    {
+        yield 'MySQL' => [self::MYSQL];
+        yield 'PostgreSQL' => [self::PGSQL];
     }
 
     #[DataProvider('provideAllEngines')]

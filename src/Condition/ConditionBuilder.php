@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace QBuilder\Condition;
 
+use QBuilder\Builder\NestedSelect;
 use QBuilder\Exceptions\InvalidQueryException;
 use QBuilder\QbConsts;
 use QBuilder\QueryBuilder;
@@ -52,7 +53,7 @@ class ConditionBuilder extends Condition
         }
 
         $fieldName = $this->formatFieldName($field);
-        $subquerySql = $subquery->build();
+        $subquerySql = NestedSelect::build($subquery);
 
         $this->addRawCondition($fieldName . ' IN (' . $subquerySql . ')');
 
@@ -77,7 +78,7 @@ class ConditionBuilder extends Condition
         }
 
         $fieldName = $this->formatFieldName($field);
-        $subquerySql = $subquery->build();
+        $subquerySql = NestedSelect::build($subquery);
 
         $this->addRawCondition($fieldName . ' NOT IN (' . $subquerySql . ')');
 
@@ -100,7 +101,7 @@ class ConditionBuilder extends Condition
             throw new InvalidQueryException('Subquery for EXISTS must be a SELECT statement');
         }
 
-        $subquerySql = $subquery->build();
+        $subquerySql = NestedSelect::build($subquery);
         $this->addRawCondition('EXISTS (' . $subquerySql . ')');
 
         return $this;
@@ -122,7 +123,7 @@ class ConditionBuilder extends Condition
             throw new InvalidQueryException('Subquery for NOT EXISTS must be a SELECT statement');
         }
 
-        $subquerySql = $subquery->build();
+        $subquerySql = NestedSelect::build($subquery);
         $this->addRawCondition('NOT EXISTS (' . $subquerySql . ')');
 
         return $this;
@@ -153,7 +154,7 @@ class ConditionBuilder extends Condition
         $validatedOperator = SqlSecurity::validateComparisonOperator($operator, $driver);
 
         $fieldName = $this->formatFieldName($field);
-        $subquerySql = $subquery->build();
+        $subquerySql = NestedSelect::build($subquery);
 
         $this->addRawCondition($fieldName . ' ' . $validatedOperator . ' (' . $subquerySql . ')');
 

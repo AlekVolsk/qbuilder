@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Drivers\Mssql;
 
 use QBuilder\Builder\ConflictBuilderInterface;
+use QBuilder\Builder\IntervalUnit;
 use QBuilder\Drivers\AbstractDriver;
 use QBuilder\Drivers\SqlBuilderInterface;
 use QBuilder\Exceptions\UnsupportedFeatureException;
@@ -68,6 +69,11 @@ final class MssqlDriver extends AbstractDriver
         return true;
     }
 
+    public function buildDateShift(string $expression, int $amount, IntervalUnit $unit): string
+    {
+        return 'DATEADD(' . $unit->value . ', ' . $this->formatValue($amount) . ', ' . $expression . ')';
+    }
+
     public function getLimitSql(int $limit, ?int $offset = null, bool $withTies = false): string
     {
         $rowsClause = $withTies ? ' ROWS WITH TIES' : ' ROWS ONLY';
@@ -95,7 +101,7 @@ final class MssqlDriver extends AbstractDriver
     }
 
     /**
-     * Build table hint WITH (INDEX(...)) from FORCE INDEX hints.
+     * Combine UPDLOCK and all forced indexes in one WITH clause per table.
      *
      * MS SQL Server index hint always forces the index and has no scope,
      * so USE INDEX, IGNORE INDEX and FOR ... have no equivalent.
@@ -107,7 +113,7 @@ final class MssqlDriver extends AbstractDriver
      * @throws UnsupportedFeatureException If a hint other than FORCE INDEX without scope is requested
      */
     #[\Override]
-    public function buildIndexHints(array $hints): string
+    public function buildIndexHints(array $hints, bool $forUpdate = false): string
     {
         $indexes = [];
 
@@ -123,10 +129,12 @@ final class MssqlDriver extends AbstractDriver
             array_push($indexes, ...$hint['indexes']);
         }
 
-        if ([] === $indexes) {
-            return '';
+        $tableHints = $forUpdate ? ['UPDLOCK'] : [];
+
+        if ([] !== $indexes) {
+            $tableHints[] = 'INDEX(' . implode(', ', array_map($this->quoteName(...), $indexes)) . ')';
         }
 
-        return ' WITH (INDEX(' . implode(', ', array_map($this->quoteName(...), $indexes)) . '))';
+        return [] === $tableHints ? '' : ' WITH (' . implode(', ', $tableHints) . ')';
     }
 }

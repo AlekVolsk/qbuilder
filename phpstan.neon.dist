@@ -60,16 +60,4 @@ parameters:
     strictRules:
         disallowedEmpty: false
         strictArrayFilter: false
-        disallowedLooseComparison: true
-        booleansInConditions: true
         booleansInLoopConditions: true
-        uselessCast: true
-        requireParentConstructorCall: true
-        disallowedImplicitArrayCreation: true
-        disallowedShortTernary: true
-        overwriteVariablesWithLoop: true
-        numericOperandsInArithmeticOperators: true
-        strictFunctionCalls: true
-        dynamicCallOnStaticMethod: true
-        switchConditionsMatchingType: true
-        noVariableVariables: true

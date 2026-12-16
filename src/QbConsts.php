@@ -41,6 +41,14 @@ class QbConsts
     public const string TYPE_ORDER = 'ORDER';
     public const string TYPE_GROUP = 'GROUP';
 
+    public const string INTERVAL_YEAR = 'YEAR';
+    public const string INTERVAL_MONTH = 'MONTH';
+    public const string INTERVAL_WEEK = 'WEEK';
+    public const string INTERVAL_DAY = 'DAY';
+    public const string INTERVAL_HOUR = 'HOUR';
+    public const string INTERVAL_MINUTE = 'MINUTE';
+    public const string INTERVAL_SECOND = 'SECOND';
+
     public const string INDEX_USE = 'USE';
     public const string INDEX_FORCE = 'FORCE';
     public const string INDEX_IGNORE = 'IGNORE';

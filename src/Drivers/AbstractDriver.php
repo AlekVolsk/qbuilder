@@ -168,7 +168,7 @@ abstract class AbstractDriver implements DriverInterface
      * @param list<array{type:string,indexes:list<string>,for:string}> $hints Index hints, ignored by default
      */
     // phpcs:ignore SlevomatCodingStandard.Functions.UnusedParameter -- signature from DriverInterface
-    public function buildIndexHints(array $hints): string
+    public function buildIndexHints(array $hints, bool $forUpdate = false): string
     {
         return '';
     }

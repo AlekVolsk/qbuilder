@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace QBuilder;
 
 use QBuilder\Builder\ConflictBuilderInterface;
+use QBuilder\Builder\NestedSelect;
 use QBuilder\Builder\RecursiveCteBuilder;
 use QBuilder\Builder\UnionBuilder;
+use QBuilder\Builder\UpdateExpression;
 use QBuilder\Condition\ConditionBuilder;
 use QBuilder\Condition\ConditionBy;
 use QBuilder\Condition\ConditionJoin;
 use QBuilder\Condition\Field;
 use QBuilder\Drivers\DriverFactory;
 use QBuilder\Drivers\DriverInterface;
+use QBuilder\Exceptions\InvalidIdentifierException;
 use QBuilder\Exceptions\InvalidQueryException;
 use QBuilder\Exceptions\UnsupportedFeatureException;
 use QBuilder\Services\SqlSecurity;
@@ -52,6 +55,7 @@ class QueryBuilder
     protected string $serverVersion = '';
     protected string $type = '';
     protected bool $distinctEnabled = false;
+    protected bool $forUpdate = false;
 
     /**
      * @var array<int,array{
@@ -134,6 +138,9 @@ class QueryBuilder
 
     /** @var array<int,?scalar> */
     protected array $procedureParams = [];
+
+    /** @var array<string,UpdateExpression> */
+    private array $updateExpressions = [];
 
     /**
      * @param string $driver Database driver (by default mysql)
@@ -280,6 +287,22 @@ class QueryBuilder
     }
 
     /**
+     * Request update locks for this SELECT. The caller manages the transaction.
+     *
+     * @throws InvalidQueryException If called outside a SELECT
+     */
+    public function forUpdate(): self
+    {
+        if ('SELECT' !== $this->type) {
+            throw new InvalidQueryException('FOR UPDATE is supported in SELECT queries only');
+        }
+
+        $this->forUpdate = true;
+
+        return $this;
+    }
+
+    /**
      * Specify table or subquery for SELECT.
      *
      * @param QueryBuilder|string $table Table name or QueryBuilder for subquery
@@ -296,7 +319,7 @@ class QueryBuilder
     public function from(self|string $table, string $alias = ''): self
     {
         if ($table instanceof self) {
-            $this->fromTable = '(' . $table->build() . ')';
+            $this->fromTable = '(' . NestedSelect::build($table) . ')';
             $this->fromAlias = SqlSecurity::validateAliasName($alias, $this->driver);
             $this->fromIsSubquery = true;
             $this->indexHintTarget = 'subquery';
@@ -983,8 +1006,35 @@ class QueryBuilder
     public function updateRow(array $data): self
     {
         $this->updateData = array_merge($this->updateData, $data);
+        $this->updateExpressions = array_diff_key($this->updateExpressions, $data);
 
         return $this;
+    }
+
+    public function updateIncrement(string $field, float|int $value = 1): self
+    {
+        return $this->setUpdateExpression($field, UpdateExpression::numeric($value, false));
+    }
+
+    public function updateDecrement(string $field, float|int $value = 1): self
+    {
+        return $this->setUpdateExpression($field, UpdateExpression::numeric($value, true));
+    }
+
+    /**
+     * Add an integer in the specified QbConsts::INTERVAL_* unit or a calendar interval without a unit.
+     */
+    public function updateDateAdd(string $field, \DateInterval|int $value, ?string $unit = null): self
+    {
+        return $this->setUpdateExpression($field, UpdateExpression::date($value, $unit, false));
+    }
+
+    /**
+     * Subtract an integer in the specified QbConsts::INTERVAL_* unit or a calendar interval without a unit.
+     */
+    public function updateDateSub(string $field, \DateInterval|int $value, ?string $unit = null): self
+    {
+        return $this->setUpdateExpression($field, UpdateExpression::date($value, $unit, true));
     }
 
     /**
@@ -1190,6 +1240,11 @@ class QueryBuilder
         return $this->distinctEnabled;
     }
 
+    public function isForUpdate(): bool
+    {
+        return $this->forUpdate;
+    }
+
     /**
      * @return array<int,array{
      *     field:string,
@@ -1342,6 +1397,16 @@ class QueryBuilder
     public function getUpdateData(): array
     {
         return $this->updateData;
+    }
+
+    /**
+     * @internal
+     *
+     * @return array<string,UpdateExpression>
+     */
+    public function getUpdateExpressions(): array
+    {
+        return $this->updateExpressions;
     }
 
     public function getProcedureName(): string
@@ -1505,6 +1570,7 @@ class QueryBuilder
     {
         $this->type = '';
         $this->distinctEnabled = false;
+        $this->forUpdate = false;
         $this->selectFields = [];
         $this->fromTable = '';
         $this->fromAlias = '';
@@ -1528,14 +1594,34 @@ class QueryBuilder
         $this->orderBy = [];
         $this->limitValue = null;
         $this->offsetValue = null;
+        $this->limitWithTies = false;
         $this->insertData = [];
         $this->insertRows = [];
         $this->insertFields = [];
         $this->insertConflictData = '';
         $this->updateData = [];
+        $this->updateExpressions = [];
         $this->unionQueries = [];
         $this->unionAll = false;
         $this->procedureName = '';
         $this->procedureParams = [];
+    }
+
+    private function setUpdateExpression(string $field, UpdateExpression $expression): self
+    {
+        if ('UPDATE' !== $this->type) {
+            throw new InvalidQueryException('Computed assignments require an UPDATE query');
+        }
+
+        $field = SqlSecurity::validateFieldName($field, $this->driver);
+
+        if (1 !== preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $field)) {
+            throw new InvalidIdentifierException('Computed assignments require an unqualified column name');
+        }
+
+        unset($this->updateData[$field]);
+        $this->updateExpressions[$field] = $expression;
+
+        return $this;
     }
 }

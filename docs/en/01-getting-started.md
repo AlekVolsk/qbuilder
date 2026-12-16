@@ -13,10 +13,10 @@ QueryBuilder is a powerful tool for building SQL queries in PHP with support for
 
 **Key advantages:**
 
-- ✅ Security: automatic escaping and protection against SQL injection
-- ✅ Cross-platform: the same code works across different DBMSs
-- ✅ Readability: fluent interface for building queries
-- ✅ Type safety: PHPDoc annotations and strict typing
+- ✔️ Security: automatic escaping and protection against SQL injection
+- ✔️ Cross-platform: the same code works across different DBMSs
+- ✔️ Readability: fluent interface for building queries
+- ✔️ Type safety: PHPDoc annotations and strict typing
 
 ---
 

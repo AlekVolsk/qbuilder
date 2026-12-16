@@ -1,7 +1,5 @@
 # Документация QBuilder
 
-[English version](../en/index.md)
-
 1. [Введение и быстрый старт](01-getting-started.md)
 2. [SELECT запросы](02-select.md)
 3. [WHERE условия](03-where.md)

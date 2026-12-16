@@ -143,6 +143,32 @@ $qb->select('country')
 // SELECT DISTINCT `country` FROM `users`
 ```
 
+## FOR UPDATE
+
+`forUpdate()` requests locks on the selected rows for a subsequent update. Execute the `SELECT` and the `UPDATE` in the same transaction on the same connection. The builder only generates SQL. With autocommit, the lock will not protect the next statement.
+
+```php
+$sql = $qb->select('id', 'balance')
+    ->from('accounts')
+    ->where()->eq('id', 123)->end()
+    ->forUpdate()
+    ->build(true);
+
+// MySQL: SELECT `id`, `balance` FROM `accounts` WHERE (`id` = 123) FOR UPDATE
+```
+
+| Database | SQL and restrictions |
+|---|---|
+| MySQL / MariaDB | `FOR UPDATE` follows `LIMIT`. To lock rows inside a subquery, call `forUpdate()` on the subquery itself. In a `UNION`, the builder wraps each locking operand in parentheses. |
+| PostgreSQL | `FOR UPDATE` follows `LIMIT` / `OFFSET` or `FETCH`. It cannot be combined with `DISTINCT`, `GROUP BY`, `HAVING` or `LEFT` / `RIGHT` / `FULL JOIN`, or applied to `UNION` operands. |
+| Oracle | `FOR UPDATE` is restricted to the top-level `SELECT`, without `DISTINCT`, `GROUP BY`, `HAVING`, `UNION`, `OFFSET` or `WITH TIES`. `limit(n)` emits `FETCH FIRST n ROWS ONLY FOR UPDATE` without checking the server version. This combination is documented for [26ai](https://docs.oracle.com/en/database/oracle/oracle-database/26/sqlrf/SELECT.html) but prohibited in [19c](https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/SELECT.html). |
+| MS SQL Server | `WITH (UPDLOCK)` follows each table name or alias in the current `SELECT`'s `FROM` and `JOIN` clauses. With `forceIndex('ix')` this becomes `WITH (UPDLOCK, INDEX([ix]))`. The hint is not applied to derived table aliases. If all sources are subqueries, call `forUpdate()` inside them. |
+| SQLite, ClickHouse | Locking reads via `forUpdate()` are not supported. |
+
+Calling `forUpdate()` outside a `SELECT` throws `InvalidQueryException`. Building it without `FROM` throws `MissingRequirementException`. If the dialect does not support the lock or its combination with other clauses, the builder throws `UnsupportedFeatureException` rather than dropping the lock. The `UNION ALL` rules apply to recursive CTE members.
+
+The builder checks the query structure but does not parse arbitrary SQL expressions or SQL strings passed to `union()->add()`. In particular, PostgreSQL and Oracle prohibit `FOR UPDATE` with aggregates, and PostgreSQL also prohibits it with window functions. Lock scope depends on the database and execution plan: `forUpdate()` does not guarantee that only one table or only the returned rows will be locked.
+
 ---
 
 [← Introduction and Quick Start](01-getting-started.md) · [Contents](index.md) · [WHERE Conditions →](03-where.md)

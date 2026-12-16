@@ -29,12 +29,11 @@ final class ClickhouseSqlBuilder extends AbstractSqlBuilder
     public function buildUpdate(): string
     {
         $fromTable = $this->queryBuilder->getFromTable();
-        $updateData = $this->queryBuilder->getUpdateData();
 
         $sql = 'ALTER TABLE ' . $this->driver->quoteName($fromTable)
-            . "\nUPDATE " . $this->buildUpdateSets($updateData);
+            . "\nUPDATE " . $this->buildUpdateSets();
 
-        $whereClause = $this->buildWhereClause();
+        $whereClause = $this->buildMutationWhereClause();
 
         if ('' === $whereClause) {
             throw new UnsupportedFeatureException(
@@ -52,7 +51,7 @@ final class ClickhouseSqlBuilder extends AbstractSqlBuilder
         $fromTable = $this->queryBuilder->getFromTable();
         $sql = 'ALTER TABLE ' . $this->driver->quoteName($fromTable) . "\nDELETE";
 
-        $whereClause = $this->buildWhereClause();
+        $whereClause = $this->buildMutationWhereClause();
 
         if ('' === $whereClause) {
             throw new UnsupportedFeatureException(

@@ -65,6 +65,12 @@ final class MysqlSqlBuilder extends AbstractSqlBuilder
         return $sql . ('(' . implode(', ', $formattedParams) . ')');
     }
 
+    #[\Override]
+    protected function buildForUpdateClause(): string
+    {
+        return "\nFOR UPDATE";
+    }
+
     /**
      * @throws UnsupportedFeatureException MySQL/MariaDB have no FULL JOIN
      */

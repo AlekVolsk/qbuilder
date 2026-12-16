@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace QBuilder\Drivers\Oracle;
 
+use QBuilder\Builder\NestedSelect;
 use QBuilder\Drivers\AbstractSqlBuilder;
+use QBuilder\Exceptions\UnsupportedFeatureException;
 use QBuilder\QueryBuilder;
 use QBuilder\Services\SqlSecurity;
 
@@ -38,6 +40,21 @@ final class OracleSqlBuilder extends AbstractSqlBuilder
         }
 
         return $sql . '; END;';
+    }
+
+    #[\Override]
+    protected function buildForUpdateClause(): string
+    {
+        $this->validateLockableRows();
+
+        if (
+            null !== $this->queryBuilder->getLimitValue()
+            && (null !== $this->queryBuilder->getOffsetValue() || $this->queryBuilder->isLimitWithTies())
+        ) {
+            throw new UnsupportedFeatureException('Oracle does not support FOR UPDATE with OFFSET or WITH TIES');
+        }
+
+        return "\nFOR UPDATE";
     }
 
     #[\Override]
@@ -95,7 +112,7 @@ final class OracleSqlBuilder extends AbstractSqlBuilder
     protected function formatField(array $field): string
     {
         if (($field['subqueryObj'] ?? null) instanceof QueryBuilder) {
-            $subquerySql = '(' . $field['subqueryObj']->build() . ')';
+            $subquerySql = '(' . NestedSelect::build($field['subqueryObj']) . ')';
 
             if (! empty($field['alias'])) {
                 $subquerySql .= ' AS ' . $this->driver->quoteName($field['alias']);

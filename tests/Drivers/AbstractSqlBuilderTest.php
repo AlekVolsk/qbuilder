@@ -120,6 +120,66 @@ final class AbstractSqlBuilderTest
         Assert::same($sql, 'DELETE FROM `orders` WHERE `order_id` IN ( SELECT `order_id` FROM `temp_deletions` )');
     }
 
+    #[DataProvider('provideMutationFilters')]
+    public function testFromSelectPreservesBothFilters(
+        string $driver,
+        string $update,
+        string $delete,
+        string $selection,
+        string $filter
+    ): void {
+        $qb = new QueryBuilder($driver);
+        $source = $qb->subQuery()->select('id')->from('batch')->where()->eq('ready', 1)->end();
+
+        $qb->updateFromSelect('items', $source, ['qty' => 2], 'item_id');
+        Assert::same($qb->build(true), $update . $selection);
+        $qb->where()->eq('active', 1)->or()->eq('flagged', 1);
+        Assert::same($qb->build(true), $update . $selection . $filter);
+
+        $qb->deleteFromSelect('items', $source, 'item_id');
+        Assert::same($qb->build(true), $delete . $selection);
+        $qb->where()->eq('active', 1)->or()->eq('flagged', 1);
+        Assert::same($qb->build(true), $delete . $selection . $filter);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, string, string}>
+     */
+    public static function provideMutationFilters(): iterable
+    {
+        foreach ([QbConsts::DRIVER_MYSQL, QbConsts::DRIVER_PDO_MYSQL] as $driver) {
+            yield $driver => [
+                $driver, 'UPDATE `items` SET `qty` = 2', 'DELETE FROM `items`',
+                ' WHERE `item_id` IN ( SELECT `id` FROM `batch` WHERE (`ready` = 1) )',
+                ' AND ((`active` = 1) OR (`flagged` = 1))',
+            ];
+        }
+
+        foreach ([QbConsts::DRIVER_PGSQL, QbConsts::DRIVER_SQLITE] as $driver) {
+            yield $driver => [
+                $driver, 'UPDATE "items" SET "qty" = 2', 'DELETE FROM "items"',
+                ' WHERE "item_id" IN ( SELECT "id" FROM "batch" WHERE ("ready" = 1) )',
+                ' AND (("active" = 1) OR ("flagged" = 1))',
+            ];
+        }
+
+        yield 'mssql' => [
+            QbConsts::DRIVER_MSSQL, 'UPDATE [items] SET [qty] = 2', 'DELETE FROM [items]',
+            ' WHERE [item_id] IN ( SELECT [id] FROM [batch] WHERE ([ready] = 1) )',
+            ' AND (([active] = 1) OR ([flagged] = 1))',
+        ];
+        yield 'oracle' => [
+            QbConsts::DRIVER_ORACLE, 'UPDATE "ITEMS" SET "QTY" = 2', 'DELETE FROM "ITEMS"',
+            ' WHERE "ITEM_ID" IN ( SELECT "ID" FROM "BATCH" WHERE ("READY" = 1) )',
+            ' AND (("ACTIVE" = 1) OR ("FLAGGED" = 1))',
+        ];
+        yield 'clickhouse' => [
+            QbConsts::DRIVER_CLICKHOUSE, 'ALTER TABLE `items` UPDATE `qty` = 2', 'ALTER TABLE `items` DELETE',
+            ' WHERE `item_id` IN ( SELECT `id` FROM `batch` WHERE (`ready` = 1) )',
+            ' AND ((`active` = 1) OR (`flagged` = 1))',
+        ];
+    }
+
     public function testBuildUpdateSetsFormatsUpdateDataCorrectly(): void
     {
         $qb = $this->getQueryBuilder();

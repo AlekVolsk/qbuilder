@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace QBuilder\Drivers\Pgsql;
 
 use QBuilder\Drivers\AbstractSqlBuilder;
+use QBuilder\Exceptions\UnsupportedFeatureException;
+use QBuilder\QbConsts;
 use QBuilder\QueryBuilder;
 use QBuilder\Services\SqlSecurity;
 
@@ -73,5 +75,23 @@ final class PgsqlSqlBuilder extends AbstractSqlBuilder
         }
 
         return $sql . ('(' . implode(', ', $formattedParams) . ')');
+    }
+
+    #[\Override]
+    protected function buildForUpdateClause(): string
+    {
+        $this->validateLockableRows();
+
+        $joins = [...$this->queryBuilder->getJoinClauses(), ...$this->queryBuilder->getJoinFromSelectClauses()];
+
+        foreach ($joins as $join) {
+            if (\in_array($join['type'], [QbConsts::JOIN_LEFT, QbConsts::JOIN_RIGHT, QbConsts::JOIN_FULL], true)) {
+                throw new UnsupportedFeatureException(
+                    'PostgreSQL cannot apply FOR UPDATE to the nullable side of an outer join'
+                );
+            }
+        }
+
+        return "\nFOR UPDATE";
     }
 }

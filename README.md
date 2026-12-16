@@ -11,6 +11,8 @@
 - Two syntaxes: method chaining and closures
 - Testo test suite, PHPStan at max level with strict rules
 
+> **Important note:** This library was developed using AI tools under the strict supervision of an agent powered by a neural network of biological origin.
+
 ## Installation
 
 ```bash
@@ -27,7 +29,7 @@ composer require alekvolsk/qbuilder
 use QBuilder\QbConsts;
 use QBuilder\QueryBuilder;
 
-$sql = (new QueryBuilder(QbConsts::DRIVER_PDO_MYSQL))
+$sql = new QueryBuilder(QbConsts::DRIVER_PDO_MYSQL)
     ->select('id', 'name', 'email')
     ->from('users')
     ->where()

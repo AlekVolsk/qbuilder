@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Drivers\Sqlite;
 
 use QBuilder\Builder\ConflictBuilderInterface;
+use QBuilder\Builder\IntervalUnit;
 use QBuilder\Drivers\AbstractDriver;
 use QBuilder\Drivers\SqlBuilderInterface;
 use QBuilder\Exceptions\InvalidQueryException;
@@ -50,6 +51,18 @@ final class SqliteDriver extends AbstractDriver
         }
 
         return str_replace("'", "''", $value);
+    }
+
+    public function buildDateShift(string $expression, int $amount, IntervalUnit $unit): string
+    {
+        if (IntervalUnit::Week === $unit) {
+            $amount = IntervalUnit::weeksToDays($amount);
+            $unit = IntervalUnit::Day;
+        }
+
+        $modifier = ($amount < 0 ? '' : '+') . $amount . ' ' . strtolower($unit->value) . 's';
+
+        return 'datetime(' . $expression . ', ' . $this->formatValue($modifier) . ')';
     }
 
     public function getLimitSql(int $limit, ?int $offset = null, bool $withTies = false): string

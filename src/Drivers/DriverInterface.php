@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Drivers;
 
 use QBuilder\Builder\ConflictBuilderInterface;
+use QBuilder\Builder\IntervalUnit;
 use QBuilder\Exceptions\InvalidQueryException;
 use QBuilder\Exceptions\UnsupportedFeatureException;
 use QBuilder\QueryBuilder;
@@ -88,6 +89,11 @@ interface DriverInterface
     public function formatValue(bool|float|int|string|null $value): string;
 
     /**
+     * Shift a quoted column or a date expression built by this driver by a signed number of units.
+     */
+    public function buildDateShift(string $expression, int $amount, IntervalUnit $unit): string;
+
+    /**
      * Escape special characters in LIKE pattern.
      *
      * @param string $pattern LIKE pattern
@@ -109,7 +115,7 @@ interface DriverInterface
     public function usesBackslashEscapes(): bool;
 
     /**
-     * Build index hint clause placed right after a table reference and its alias.
+     * Build table hints after the alias, including UPDLOCK on SQL Server.
      *
      * @param list<array{type:string,indexes:list<string>,for:string}> $hints Hints added by useIndex(),
      *                                                                        forceIndex(), ignoreIndex()
@@ -118,7 +124,7 @@ interface DriverInterface
      *
      * @throws UnsupportedFeatureException If the dialect cannot express a requested hint
      */
-    public function buildIndexHints(array $hints): string;
+    public function buildIndexHints(array $hints, bool $forUpdate = false): string;
 
     /**
      * Set database server version, e.g. from PDO::ATTR_SERVER_VERSION.

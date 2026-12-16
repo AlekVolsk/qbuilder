@@ -45,6 +45,9 @@ class UnionBuilder
     protected ?int $limitValue = null;
     protected ?int $offsetValue = null;
 
+    /** @var list<int> */
+    private array $lockedOperands = [];
+
     /**
      * @param QueryBuilder $queryBuilder Parent QueryBuilder
      */
@@ -58,7 +61,13 @@ class UnionBuilder
     public function add(QueryBuilder|string $query): self
     {
         if ($query instanceof QueryBuilder) {
-            $this->queries[] = $query->build();
+            $sql = $query->build();
+
+            if ($query->isForUpdate()) {
+                $this->lockedOperands[] = \count($this->queries);
+            }
+
+            $this->queries[] = $sql;
         } elseif (\is_string($query)) {
             $this->queries[] = $query;
         }
@@ -140,7 +149,16 @@ class UnionBuilder
         }
 
         $driver = $this->getDriverInstance();
-        $sql = implode("\n" . $driver->unionOperator($this->useUnionAll) . "\n", $this->queries);
+        $queries = $this->queries;
+
+        foreach ($this->lockedOperands as $position) {
+            $queries[$position] = NestedSelect::lockedUnionOperand(
+                $queries[$position],
+                $this->queryBuilder->getDriver()
+            );
+        }
+
+        $sql = implode("\n" . $driver->unionOperator($this->useUnionAll) . "\n", $queries);
         $hasTail = [] !== $this->orderBy || null !== $this->limitValue;
 
         if ($hasTail && $driver->unionTailAppliesToLastQuery()) {
@@ -175,6 +193,7 @@ class UnionBuilder
     public function reset(): self
     {
         $this->queries = [];
+        $this->lockedOperands = [];
         $this->useUnionAll = false;
         $this->orderBy = [];
         $this->limitValue = null;

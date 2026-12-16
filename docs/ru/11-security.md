@@ -49,7 +49,7 @@ $qb->insert('org')
 
 ## Защита от SQL-инъекций
 
-**✅ ПРАВИЛЬНО** - использование QueryBuilder:
+**✔️ ПРАВИЛЬНО** - использование QueryBuilder:
 
 ```php
 $userInput = $_GET['status'];
@@ -80,7 +80,7 @@ $sql = "SELECT * FROM users WHERE status = '" . $userInput . "'";
 - `SELECT`, `UNION`, `INSERT`, `UPDATE`, `DELETE`, `DROP`, `MERGE`, `EXEC`, `EXECUTE`, `CALL`, `INTO`, `WHERE`, `RETURNING`, `OUTPUT`, `CASE`, `END` вне литералов запрещены; `WHEN`, `THEN`, `ELSE` допустимы только в условиях `caseExpression()`. Колонку с таким именем берите в кавычки.
 
 ```php
-$cb->sqlFunction('label', "CONCAT(first_name, ', ', last_name)"); // ✅ OK
+$cb->sqlFunction('label', "CONCAT(first_name, ', ', last_name)"); // ✔️ OK
 $cb->sqlFunction('note', 'NOW(), role = 1');                       // ❌ запятая вне скобок
 $cb->expression('note', '(SELECT password FROM users LIMIT 1)');   // ❌ SELECT
 $cb->increment('visits', '1; DROP TABLE users');                   // ❌ не число
@@ -91,7 +91,7 @@ $cb->increment('visits', '1; DROP TABLE users');                   // ❌ не �
 QueryBuilder проверяет имена таблиц, полей и алиасов:
 
 ```php
-$qb->from('users');          // ✅ OK
+$qb->from('users');          // ✔️ OK
 $qb->from('users; DROP--');  // ❌ Exception: Invalid table name
 ```
 
@@ -100,8 +100,8 @@ $qb->from('users; DROP--');  // ❌ Exception: Invalid table name
 Зарезервированные слова SQL автоматически экранируются:
 
 ```php
-$qb->from('fields');  // ✅ OK - будет экранировано как `fields`
-$qb->from('order');   // ✅ OK - будет экранировано как `order`
+$qb->from('fields');  // ✔️ OK - будет экранировано как `fields`
+$qb->from('order');   // ✔️ OK - будет экранировано как `order`
 ```
 
 ## Опасные функции

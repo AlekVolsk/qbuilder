@@ -49,7 +49,7 @@ $qb->insert('org')
 
 ## Protection Against SQL Injection
 
-**✅ CORRECT** - using QueryBuilder:
+**✔️ CORRECT** - using QueryBuilder:
 
 ```php
 $userInput = $_GET['status'];
@@ -80,7 +80,7 @@ $sql = "SELECT * FROM users WHERE status = '" . $userInput . "'";
 - `SELECT`, `UNION`, `INSERT`, `UPDATE`, `DELETE`, `DROP`, `MERGE`, `EXEC`, `EXECUTE`, `CALL`, `INTO`, `WHERE`, `RETURNING`, `OUTPUT`, `CASE`, `END` outside literals are rejected; `WHEN`, `THEN`, `ELSE` are allowed only in `caseExpression()` conditions. Quote a column whose name is one of these words.
 
 ```php
-$cb->sqlFunction('label', "CONCAT(first_name, ', ', last_name)"); // ✅ OK
+$cb->sqlFunction('label', "CONCAT(first_name, ', ', last_name)"); // ✔️ OK
 $cb->sqlFunction('note', 'NOW(), role = 1');                       // ❌ comma outside parentheses
 $cb->expression('note', '(SELECT password FROM users LIMIT 1)');   // ❌ SELECT
 $cb->increment('visits', '1; DROP TABLE users');                   // ❌ not a number
@@ -91,7 +91,7 @@ $cb->increment('visits', '1; DROP TABLE users');                   // ❌ not a 
 QueryBuilder validates table names, field names, and aliases:
 
 ```php
-$qb->from('users');          // ✅ OK
+$qb->from('users');          // ✔️ OK
 $qb->from('users; DROP--');  // ❌ Exception: Invalid table name
 ```
 
@@ -100,8 +100,8 @@ $qb->from('users; DROP--');  // ❌ Exception: Invalid table name
 SQL reserved words are automatically escaped:
 
 ```php
-$qb->from('fields');  // ✅ OK - will be escaped as `fields`
-$qb->from('order');   // ✅ OK - will be escaped as `order`
+$qb->from('fields');  // ✔️ OK - will be escaped as `fields`
+$qb->from('order');   // ✔️ OK - will be escaped as `order`
 ```
 
 ## Dangerous Functions

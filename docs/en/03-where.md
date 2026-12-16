@@ -622,8 +622,8 @@ $qb->where(static fn (ConditionBuilder $q): ConditionBuilder =>
 
 **When to use `raw()`:**
 
-- ✅ Complex SQL expressions not supported by the standard methods
-- ✅ DBMS-specific functions
+- ✔️ Complex SQL expressions not supported by the standard methods
+- ✔️ DBMS-specific functions
 - ❌ **NEVER** use it with user input without validation
 
 ---

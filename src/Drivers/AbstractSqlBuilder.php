@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace QBuilder\Drivers;
 
+use QBuilder\Builder\NestedSelect;
 use QBuilder\Condition\ConditionBuilder;
 use QBuilder\Condition\ConditionJoin;
 use QBuilder\Exceptions\MissingRequirementException;
+use QBuilder\Exceptions\UnsupportedFeatureException;
 use QBuilder\QueryBuilder;
 use QBuilder\Services\SqlCompactor;
 use QBuilder\Services\SqlSecurity;
@@ -67,6 +69,10 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
         $sql .= $this->buildOrderByClause();
         $sql .= $this->buildLimitClause();
 
+        if ($this->queryBuilder->isForUpdate()) {
+            $sql .= $this->buildForUpdateClause();
+        }
+
         return $sql;
     }
 
@@ -91,21 +97,9 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
         $fromTable = $this->queryBuilder->getFromTable();
         $sql = 'UPDATE ' . $this->driver->quoteName($fromTable);
 
-        $sql .= "\nSET " . $this->buildUpdateSets($this->queryBuilder->getUpdateData());
+        $sql .= "\nSET " . $this->buildUpdateSets();
 
-        $insertData = $this->queryBuilder->getInsertData();
-
-        if (($insertData['_update_subquery'] ?? null) instanceof QueryBuilder) {
-            return $this->buildIdInSubquery(
-                $sql,
-                $insertData['_update_subquery'],
-                $insertData['_update_id_field'] ?? 'id'
-            );
-        }
-
-        $sql .= $this->buildWhereClause();
-
-        return $sql;
+        return $sql . $this->buildMutationWhereClause();
     }
 
     public function buildDelete(): string
@@ -113,22 +107,28 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
         $fromTable = $this->queryBuilder->getFromTable();
         $sql = 'DELETE FROM ' . $this->driver->quoteName($fromTable);
 
-        $insertData = $this->queryBuilder->getInsertData();
-
-        if (($insertData['_delete_subquery'] ?? null) instanceof QueryBuilder) {
-            return $this->buildIdInSubquery(
-                $sql,
-                $insertData['_delete_subquery'],
-                $insertData['_delete_id_field'] ?? 'id'
-            );
-        }
-
-        $sql .= $this->buildWhereClause();
-
-        return $sql;
+        return $sql . $this->buildMutationWhereClause();
     }
 
     abstract public function buildProcedure(): string;
+
+    protected function buildForUpdateClause(): string
+    {
+        throw new UnsupportedFeatureException($this->queryBuilder->getDriver() . ' does not support FOR UPDATE');
+    }
+
+    protected function validateLockableRows(): void
+    {
+        if (
+            $this->queryBuilder->getDistinctEnabled()
+            || [] !== $this->queryBuilder->getGroupBy()
+            || true === $this->queryBuilder->getHavingBuilder()?->hasConditions()
+        ) {
+            throw new UnsupportedFeatureException(
+                $this->queryBuilder->getDriver() . ' does not support FOR UPDATE with DISTINCT, GROUP BY or HAVING'
+            );
+        }
+    }
 
     /**
      * Build SELECT fields clause.
@@ -171,7 +171,10 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
             $sql .= $this->getAliasKeyword() . $this->driver->quoteName($fromAlias);
         }
 
-        return $sql . $this->driver->buildIndexHints($this->queryBuilder->getFromIndexHints());
+        return $sql . $this->driver->buildIndexHints(
+            $this->queryBuilder->getFromIndexHints(),
+            $this->queryBuilder->isForUpdate() && ! $this->queryBuilder->isFromSubquery()
+        );
     }
 
     /**
@@ -197,7 +200,10 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
                 $sql .= $this->getAliasKeyword() . $this->driver->quoteName($join['alias']);
             }
 
-            $sql .= $this->driver->buildIndexHints($this->queryBuilder->getJoinIndexHints($position));
+            $sql .= $this->driver->buildIndexHints(
+                $this->queryBuilder->getJoinIndexHints($position),
+                $this->queryBuilder->isForUpdate()
+            );
 
             if ('CROSS' !== $join['type'] && $join['conditions']->hasConditions()) {
                 $tableOrAlias = ! empty($join['alias']) ? $join['alias'] : $join['table'];
@@ -207,7 +213,7 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
         }
 
         foreach ($this->queryBuilder->getJoinFromSelectClauses() as $join) {
-            $sql .= "\n" . $join['type'] . ' JOIN (' . $join['subQuery']->getQuery() . ')';
+            $sql .= "\n" . $join['type'] . ' JOIN (' . NestedSelect::build($join['subQuery']) . ')';
 
             if (! empty($join['alias'])) {
                 $sql .= $this->getAliasKeyword() . $this->driver->quoteName($join['alias']);
@@ -334,7 +340,7 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
     protected function formatField(array $field): string
     {
         if (($field['subqueryObj'] ?? null) instanceof QueryBuilder) {
-            $subquerySql = '(' . $field['subqueryObj']->build() . ')';
+            $subquerySql = '(' . NestedSelect::build($field['subqueryObj']) . ')';
 
             if (! empty($field['alias'])) {
                 $subquerySql .= ' AS ' . $this->driver->quoteName($field['alias']);
@@ -393,7 +399,7 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
             $sql .= ' (' . implode(', ', $validatedFields) . ')';
         }
 
-        return $sql . "\n" . $subQuery->build();
+        return $sql . "\n" . NestedSelect::build($subQuery);
     }
 
     /**
@@ -437,37 +443,47 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
         return $sql;
     }
 
-    /**
-     * Build UPDATE SET clause.
-     *
-     * @param array<string, ?scalar> $updateData Update data
-     *
-     * @return string SET clause
-     */
-    protected function buildUpdateSets(array $updateData): string
+    protected function buildUpdateSets(): string
     {
         $sets = [];
 
-        foreach ($updateData as $field => $value) {
+        foreach ($this->queryBuilder->getUpdateData() as $field => $value) {
             $validatedField = SqlSecurity::validateFieldName($field);
             $quotedField = $this->driver->quoteName($validatedField);
             $sets[] = $quotedField . ' = ' . $this->driver->formatValue($value);
+        }
+
+        foreach ($this->queryBuilder->getUpdateExpressions() as $field => $expression) {
+            $quotedField = $this->driver->quoteName($field);
+            $sets[] = $quotedField . ' = ' . $expression->build($quotedField, $this->driver);
         }
 
         return implode(', ', $sets);
     }
 
     /**
-     * Restrict UPDATE/DELETE to rows whose id is returned by the subquery.
-     *
-     * @param string $sql     Base UPDATE/DELETE SQL
-     * @param mixed  $idField Id field name
+     * Keep every branch of the outer WHERE within the IDs selected by the subquery.
      */
-    protected function buildIdInSubquery(string $sql, QueryBuilder $subQuery, mixed $idField): string
+    protected function buildMutationWhereClause(): string
     {
-        $idField = \is_string($idField) && '' !== $idField ? $idField : 'id';
+        $data = $this->queryBuilder->getInsertData();
+        $prefix = 'UPDATE' === $this->queryBuilder->getType() ? '_update' : '_delete';
+        $subQuery = $data[$prefix . '_subquery'] ?? null;
 
-        return $sql . "\nWHERE " . $this->driver->quoteName($idField) . " IN (\n" . $subQuery->build() . "\n)";
+        if (! $subQuery instanceof QueryBuilder) {
+            return $this->buildWhereClause();
+        }
+
+        $idField = $data[$prefix . '_id_field'] ?? 'id';
+        $idField = \is_string($idField) && '' !== $idField ? $idField : 'id';
+        $sql = "\nWHERE " . $this->driver->quoteName($idField) . " IN (\n" . NestedSelect::build($subQuery) . "\n)";
+        $where = $this->queryBuilder->getWhereBuilder();
+
+        if ($where instanceof ConditionBuilder && $where->hasConditions()) {
+            $sql .= ' AND (' . ltrim($where->build(), ' ') . ')';
+        }
+
+        return $sql;
     }
 
     /**
@@ -483,11 +499,15 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
     }
 
     /**
-     * @throws MissingRequirementException If INSERT has no row fields or UPDATE has no assignments
+     * @throws MissingRequirementException If a required table or assignment is missing
      */
     private function assertStatementHasData(): void
     {
         $type = $this->queryBuilder->getType();
+
+        if ($this->queryBuilder->isForUpdate() && \in_array($this->queryBuilder->getFromTable(), ['', '0'], true)) {
+            throw new MissingRequirementException('FOR UPDATE needs a table: use from()');
+        }
 
         if (
             'INSERT' === $type
@@ -497,8 +517,12 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
             throw new MissingRequirementException('INSERT needs at least one field: use insertRow() or insertFrom()');
         }
 
-        if ('UPDATE' === $type && [] === $this->queryBuilder->getUpdateData()) {
-            throw new MissingRequirementException('UPDATE needs at least one field: use updateRow()');
+        if (
+            'UPDATE' === $type
+            && [] === $this->queryBuilder->getUpdateData()
+            && [] === $this->queryBuilder->getUpdateExpressions()
+        ) {
+            throw new MissingRequirementException('UPDATE needs at least one field assignment');
         }
     }
 }

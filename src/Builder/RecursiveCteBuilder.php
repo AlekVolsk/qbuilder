@@ -172,11 +172,11 @@ class RecursiveCteBuilder
         $driver = $this->getDriverInstance();
         $sql = 'WITH RECURSIVE ' . $driver->quoteName($this->cteName) . " AS (\n";
 
-        $sql .= $this->indentQuery($this->baseQuery->build());
+        $sql .= $this->indentQuery($this->buildMember($this->baseQuery));
 
         $sql .= "\n    UNION ALL\n";
 
-        $sql .= $this->indentQuery($this->recursiveQuery->build());
+        $sql .= $this->indentQuery($this->buildMember($this->recursiveQuery));
 
         $sql .= "\n)\n";
 
@@ -240,5 +240,14 @@ class RecursiveCteBuilder
         }
 
         return implode("\n", $indentedLines);
+    }
+
+    private function buildMember(QueryBuilder $query): string
+    {
+        $sql = $query->build();
+
+        return $query->isForUpdate()
+            ? NestedSelect::lockedUnionOperand($sql, $this->queryBuilder->getDriver())
+            : $sql;
     }
 }
