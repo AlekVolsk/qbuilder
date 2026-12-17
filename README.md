@@ -1,6 +1,6 @@
 # QBuilder - SQL Query Builder
 
-![Version](https://img.shields.io/badge/Version-2.1.0-orange)
+[![Version](https://img.shields.io/badge/Version-2.1.0-orange)](https://packagist.org/packages/alekvolsk/qbuilder)
 [![PHP Version](https://img.shields.io/badge/PHP-8.4%2B-blue.svg)](https://www.php.net/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
