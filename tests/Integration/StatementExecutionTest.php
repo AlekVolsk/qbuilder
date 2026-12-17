@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Tests\Integration;
 
 use QBuilder\Builder\UnionBuilder;
+use QBuilder\Condition\ConditionBuilder;
 use QBuilder\Condition\ConditionBy;
 use QBuilder\Condition\ConditionJoin;
 use QBuilder\Condition\Field;
@@ -125,6 +126,22 @@ final class StatementExecutionTest
         });
     }
 
+    #[DataProvider('provideAllEngines')]
+    public function testEmptyOrGroupPreservesBothRestrictions(string $engine): void
+    {
+        $tables = ['qbt_groups' => 'id INT, tenant INT, active INT'];
+        $this->withTables($engine, $tables, function (\PDO $pdo, string $driver): void {
+            $pdo->exec('INSERT INTO qbt_groups VALUES (1, 1, 1), (2, 1, 0), (3, 2, 1)');
+            $qb = new QueryBuilder($driver);
+            $sql = $qb->delete('qbt_groups')->where()->eq('tenant', 1)
+                ->orGroup(static fn (ConditionBuilder $group): ConditionBuilder => $group)
+                ->eq('active', 1)->end()->build()
+            ;
+            $pdo->exec($sql);
+            Assert::same($this->rows($pdo, 'SELECT id FROM qbt_groups ORDER BY id'), [['2'], ['3']]);
+        });
+    }
+
     #[DataProvider('provideFilteredMutations')]
     public function testFromSelectIntersectsTheEntireWhereGroup(string $engine, bool $delete): void
     {
@@ -162,6 +179,52 @@ final class StatementExecutionTest
             yield $name . ' UPDATE' => [$engine, false];
             yield $name . ' DELETE' => [$engine, true];
         }
+    }
+
+    #[DataProvider('provideAllEngines')]
+    public function testExpressionFormattingPreservesLiteralText(string $engine): void
+    {
+        [$pdo, $driver] = $this->connect($engine);
+        $sql = (new QueryBuilder($driver))->select(
+            Field::set("COALESCE(NULL, 'u.id MAX(price)')", '', 'literal_value')
+        )->build();
+        Assert::same($this->rows($pdo, $sql), [['u.id MAX(price)']]);
+    }
+
+    public function testMysqlMutationLimitChangesOnlyTheRequestedNumberOfRows(): void
+    {
+        $tables = ['qbt_limit' => 'id INT PRIMARY KEY, tenant INT, v INT'];
+        $this->withTables(self::MYSQL, $tables, function (\PDO $pdo, string $driver): void {
+            $pdo->exec('INSERT INTO qbt_limit VALUES (1, 1, 0), (2, 1, 0), (3, 1, 0), (4, 2, 0)');
+            $qb = new QueryBuilder($driver);
+            $pdo->exec($qb->update('qbt_limit')->updateRow(['v' => 1])
+                ->where()->eq('tenant', 1)->end()->limit(2)->build());
+            Assert::same($this->rows($pdo, 'SELECT COUNT(*) FROM qbt_limit WHERE tenant = 1 AND v = 1'), [['2']]);
+            Assert::same($this->rows($pdo, 'SELECT v FROM qbt_limit WHERE id = 4'), [['0']]);
+
+            $pdo->exec($qb->delete('qbt_limit')->where()->eq('tenant', 1)->end()->limit(1)->build());
+            $rows = $this->rows($pdo, 'SELECT tenant, COUNT(*) FROM qbt_limit GROUP BY tenant ORDER BY tenant');
+            Assert::same($rows, [['1', '2'], ['2', '1']]);
+        });
+    }
+
+    #[DataProvider('provideAllEngines')]
+    public function testStrictIdentifierPreservesTheScopeOfTheQuery(string $engine): void
+    {
+        $tables = ['qbt_names' => 'id INT, tenant INT, v INT'];
+        $this->withTables($engine, $tables, function (\PDO $pdo, string $driver): void {
+            $pdo->exec('INSERT INTO qbt_names VALUES (1, 1, 10), (2, 2, 20)');
+            $qb = new QueryBuilder($driver);
+            $sql = $qb->select(Field::identifier('id'))->from('qbt_names')
+                ->where()->eq(Field::identifier('tenant'), 1)->end()->build()
+            ;
+            Assert::same($this->rows($pdo, $sql), [['1']]);
+
+            $sql = $qb->select('id')->from('qbt_names')->where()->eq('tenant', 1)
+                ->and()->gt(Field::set('v + 1'), 10)->end()->build()
+            ;
+            Assert::same($this->rows($pdo, $sql), [['1']]);
+        });
     }
 
     #[DataProvider('provideConflictEngines')]

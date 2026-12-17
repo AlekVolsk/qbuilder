@@ -265,7 +265,11 @@ The rules are the same for WHERE, HAVING and JOIN:
 
 - array elements are taken as is — an empty string `''` and `null` are kept in the list (`IN ('', NULL)`); each element is formatted by its type as described in [Security](11-security.md#value-formatting-by-type);
 - a string is split by commas and empty elements are dropped: `in('status', 'active,,pending')` → `IN ('active', 'pending')`;
-- an empty list gives `1 = 0` for `in()` and `1 = 1` for `notIn()`.
+- an empty array in `in()`, `notIn()`, `findInSet()`, `bitmask()` or `notBitmask()` skips the condition and its connector. This also applies to strings that yield no elements in `in()` and `notIn()`. The next condition defaults to `AND`. Empty groups add no conditions.
+
+Each omitted empty list emits `E_USER_WARNING` naming the method and context (`WHERE`, `HAVING` or `JOIN`). The builder does not throw an exception and continues; an application's error handler may convert the warning to an exception.
+
+> **Important:** an empty list does not mean “match no rows”. If this is the only filter, there is no `WHERE`. An `UPDATE` or `DELETE` can affect the entire table. For mandatory filters such as a list of permitted IDs, the caller must check the input before building the query and skip the operation if the list is empty.
 
 **`NOT IN` with `NULL` in the list never matches.** `id NOT IN (1, NULL)` is never true, so the query returns no rows at all — checked on MySQL, PostgreSQL and SQLite. The builder passes `NULL` through unchanged; drop `null` from a `notIn()` list unless an empty result is what you want, and add `isNull()` explicitly when rows with `NULL` must be kept.
 

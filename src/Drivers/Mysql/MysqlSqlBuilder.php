@@ -8,6 +8,7 @@ use QBuilder\Drivers\AbstractSqlBuilder;
 use QBuilder\Exceptions\UnsupportedFeatureException;
 use QBuilder\QbConsts;
 use QBuilder\QueryBuilder;
+use QBuilder\Services\SqlConsts;
 
 /**
  * SQL query builder for MySQL.
@@ -19,34 +20,6 @@ use QBuilder\QueryBuilder;
  */
 final class MysqlSqlBuilder extends AbstractSqlBuilder
 {
-    #[\Override]
-    public function buildUpdate(): string
-    {
-        $sql = parent::buildUpdate();
-
-        $limitValue = $this->queryBuilder->getLimitValue();
-
-        if (null !== $limitValue) {
-            $sql .= $this->driver->getLimitSql($limitValue, null);
-        }
-
-        return $sql;
-    }
-
-    #[\Override]
-    public function buildDelete(): string
-    {
-        $sql = parent::buildDelete();
-
-        $limitValue = $this->queryBuilder->getLimitValue();
-
-        if (null !== $limitValue) {
-            $sql .= $this->driver->getLimitSql($limitValue, null);
-        }
-
-        return $sql;
-    }
-
     #[\Override]
     public function buildProcedure(): string
     {
@@ -112,7 +85,7 @@ final class MysqlSqlBuilder extends AbstractSqlBuilder
     protected function buildInsertConflictSuffix(string $conflictData): string
     {
         $rowAlias = $this->driver instanceof MysqlDriver && $this->driver->supportsInsertRowAlias()
-            ? ' AS ' . $this->driver->quoteName(MysqlDriver::INSERT_ROW_ALIAS)
+            ? ' AS ' . $this->driver->quoteName(SqlConsts::MYSQL_INSERT_ROW_ALIAS)
             : '';
 
         return $rowAlias . "\nON DUPLICATE KEY UPDATE " . $conflictData;
@@ -152,5 +125,11 @@ final class MysqlSqlBuilder extends AbstractSqlBuilder
         }
 
         return $fieldStr;
+    }
+
+    #[\Override]
+    protected function buildMutationLimit(): string
+    {
+        return $this->buildLimitClause();
     }
 }

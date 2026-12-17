@@ -164,7 +164,6 @@ $sql = $union->build();
 
 `ORDER BY` и `LIMIT` применяются ко всему результату UNION. MS SQL Server при одном лимите получает `ORDER BY (SELECT NULL)`: его `OFFSET ... FETCH` требует `ORDER BY`; ClickHouse применяет их только к последнему запросу, поэтому UNION оборачивается в `SELECT * FROM (...)`, а UNION без ALL выводится как `UNION DISTINCT`. Строковую константу выбрать напрямую нельзя — `select("'customer'")` отклоняется как невалидное имя поля — используйте числовой литерал или выражение.
 
-
 ---
 
 [← Рекурсивные запросы (CTE)](09-recursive-cte.md) · [Содержание](index.md) · [Безопасность →](11-security.md)

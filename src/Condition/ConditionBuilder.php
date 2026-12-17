@@ -34,6 +34,7 @@ class ConditionBuilder extends Condition
      * Null for root-level conditions (WHERE, HAVING).
      */
     protected ?ConditionBuilder $parent = null;
+    private string $groupLogic = 'AND';
 
     /**
      * IN subquery: field IN (SELECT ...).
@@ -53,7 +54,7 @@ class ConditionBuilder extends Condition
         }
 
         $fieldName = $this->formatFieldName($field);
-        $subquerySql = NestedSelect::build($subquery);
+        $subquerySql = NestedSelect::build($subquery, $this->queryBuilder);
 
         $this->addRawCondition($fieldName . ' IN (' . $subquerySql . ')');
 
@@ -78,7 +79,7 @@ class ConditionBuilder extends Condition
         }
 
         $fieldName = $this->formatFieldName($field);
-        $subquerySql = NestedSelect::build($subquery);
+        $subquerySql = NestedSelect::build($subquery, $this->queryBuilder);
 
         $this->addRawCondition($fieldName . ' NOT IN (' . $subquerySql . ')');
 
@@ -101,7 +102,7 @@ class ConditionBuilder extends Condition
             throw new InvalidQueryException('Subquery for EXISTS must be a SELECT statement');
         }
 
-        $subquerySql = NestedSelect::build($subquery);
+        $subquerySql = NestedSelect::build($subquery, $this->queryBuilder);
         $this->addRawCondition('EXISTS (' . $subquerySql . ')');
 
         return $this;
@@ -123,7 +124,7 @@ class ConditionBuilder extends Condition
             throw new InvalidQueryException('Subquery for NOT EXISTS must be a SELECT statement');
         }
 
-        $subquerySql = NestedSelect::build($subquery);
+        $subquerySql = NestedSelect::build($subquery, $this->queryBuilder);
         $this->addRawCondition('NOT EXISTS (' . $subquerySql . ')');
 
         return $this;
@@ -154,7 +155,7 @@ class ConditionBuilder extends Condition
         $validatedOperator = SqlSecurity::validateComparisonOperator($operator, $driver);
 
         $fieldName = $this->formatFieldName($field);
-        $subquerySql = NestedSelect::build($subquery);
+        $subquerySql = NestedSelect::build($subquery, $this->queryBuilder);
 
         $this->addRawCondition($fieldName . ' ' . $validatedOperator . ' (' . $subquerySql . ')');
 
@@ -218,11 +219,7 @@ class ConditionBuilder extends Condition
 
         if (null !== $closure) {
             $closure($group);
-            $builtCondition = $group->build();
-
-            if ('' !== $builtCondition && '0' !== $builtCondition) {
-                $this->addRawCondition(trim($builtCondition, QbConsts::TRIM_CHARACTERS));
-            }
+            $this->appendGroup($group);
 
             return $this;
         }
@@ -260,11 +257,7 @@ class ConditionBuilder extends Condition
 
         if (null !== $closure) {
             $closure($group);
-            $builtCondition = $group->build();
-
-            if ('' !== $builtCondition && '0' !== $builtCondition) {
-                $this->addRawCondition(trim($builtCondition, QbConsts::TRIM_CHARACTERS));
-            }
+            $this->appendGroup($group);
 
             return $this;
         }
@@ -273,22 +266,16 @@ class ConditionBuilder extends Condition
     }
 
     /**
-     * End current condition builder and return to QueryBuilder.
-     *
-     * Note: This method supports nested groups (andGroup/orGroup) which can return
-     * parent ConditionBuilder, but these are currently not used in the project.
-     * In practice, this always returns QueryBuilder.
+     * Append nonempty groups to their parents and return to QueryBuilder.
      */
     public function end(): QueryBuilder
     {
-        if ($this->parent instanceof self) {
-            $builtCondition = $this->build();
+        $parent = $this->parent;
 
-            if ('' !== $builtCondition && '0' !== $builtCondition) {
-                $this->parent->addRawCondition(trim($builtCondition, QbConsts::TRIM_CHARACTERS));
-            }
+        if ($parent instanceof self) {
+            $parent->appendGroup($this);
 
-            return $this->parent->end();
+            return $parent->end();
         }
 
         return $this->queryBuilder;
@@ -314,10 +301,16 @@ class ConditionBuilder extends Condition
         $group = new self($this->queryBuilder, $this->clauseType);
         $group->parent = $this;
 
-        if ([] !== $this->conditions) {
-            $this->currentLogic = $logic;
-        }
+        $group->groupLogic = $logic;
 
         return $group;
+    }
+
+    private function appendGroup(self $group): void
+    {
+        if ($group->hasConditions()) {
+            $this->currentLogic = $group->groupLogic;
+            $this->addRawCondition(trim($group->build(), QbConsts::TRIM_CHARACTERS));
+        }
     }
 }

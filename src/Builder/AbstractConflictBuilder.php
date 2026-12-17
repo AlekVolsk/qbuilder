@@ -9,6 +9,7 @@ use QBuilder\Exceptions\InvalidIdentifierException;
 use QBuilder\Exceptions\InvalidQueryException;
 use QBuilder\QbConsts;
 use QBuilder\QueryBuilder;
+use QBuilder\Services\SqlConsts;
 use QBuilder\Services\SqlSecurity;
 
 /**
@@ -26,31 +27,6 @@ use QBuilder\Services\SqlSecurity;
 abstract class AbstractConflictBuilder implements ConflictBuilderInterface
 {
     /**
-     * Keywords that let an SQL fragment read other data or leave its assignment.
-     */
-    protected const array FRAGMENT_FORBIDDEN_KEYWORDS = [
-        'SELECT',
-        'UNION',
-        'INSERT',
-        'UPDATE',
-        'DELETE',
-        'DROP',
-        'MERGE',
-        'EXEC',
-        'EXECUTE',
-        'CALL',
-        'INTO',
-        'WHERE',
-        'RETURNING',
-        'OUTPUT',
-        'CASE',
-        'WHEN',
-        'THEN',
-        'ELSE',
-        'END',
-    ];
-
-    /**
      * Assignments; a closure is resolved on build, when the INSERT table is known.
      *
      * @var list<\Closure(): string|string>
@@ -65,6 +41,13 @@ abstract class AbstractConflictBuilder implements ConflictBuilderInterface
      * @param DriverInterface $driver       Database driver
      */
     public function __construct(protected QueryBuilder $queryBuilder, protected DriverInterface $driver) {}
+
+    public function assertDialect(DriverInterface $target): void
+    {
+        if ($this->driver::class !== $target::class) {
+            throw new InvalidQueryException('Conflict handler and INSERT must use the same SQL dialect');
+        }
+    }
 
     /**
      * Specify conflict target fields.
@@ -179,7 +162,7 @@ abstract class AbstractConflictBuilder implements ConflictBuilderInterface
     public function sqlFunction(string $field, string $functionCall): self
     {
         $field = SqlSecurity::validateFieldName($field);
-        $this->validateFragment($functionCall, self::FRAGMENT_FORBIDDEN_KEYWORDS, 'SQL function');
+        $this->validateFragment($functionCall, SqlConsts::FRAGMENT_FORBIDDEN_KEYWORDS, 'SQL function');
 
         $this->updates[] = $this->quoteField($field) . ' = ' . $functionCall;
 

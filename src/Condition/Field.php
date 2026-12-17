@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace QBuilder\Condition;
 
+use QBuilder\Drivers\DriverFactory;
 use QBuilder\Exceptions\InvalidIdentifierException;
 use QBuilder\Exceptions\InvalidQueryException;
 use QBuilder\QbConsts;
 use QBuilder\QueryBuilder;
+use QBuilder\Services\SqlConsts;
 use QBuilder\Services\SqlSecurity;
 
 /**
@@ -21,6 +23,7 @@ class Field
 {
     protected bool $isExpression = false;
     protected ?QueryBuilder $subqueryInstance = null;
+    private bool $identifierOnly = false;
 
     public function __construct(
         public readonly string $name,
@@ -31,7 +34,23 @@ class Field
     }
 
     /**
-     * Static constructor for convenient Field creation.
+     * Build a column reference without expression detection or wildcard expansion.
+     */
+    public static function identifier(string $name, string $tableOrAlias = '', string $fieldAlias = ''): self
+    {
+        if (1 !== preg_match('/^[a-zA-Z_][a-zA-Z0-9_]*$/D', $name)) {
+            throw new InvalidIdentifierException('Expected an unqualified column name');
+        }
+
+        $field = new self($name, $tableOrAlias, $fieldAlias);
+        $field->identifierOnly = true;
+        $field->isExpression = false;
+
+        return $field;
+    }
+
+    /**
+     * Accept a column name or a trusted SQL expression. Use identifier() for dynamic names.
      *
      * @param string $name         Field name or SQL expression
      * @param string $tableOrAlias Table or alias (optional)
@@ -114,7 +133,7 @@ class Field
 
     public function setFieldAlias(string $alias): self
     {
-        $this->fieldAlias = $alias;
+        $this->fieldAlias = '' === $alias ? '' : SqlSecurity::validateAliasName($alias);
 
         return $this;
     }
@@ -122,7 +141,7 @@ class Field
     /**
      * Re-detect expression status with specific driver.
      * Useful when Field was created without driver context.
-     * Note: This method only updates isExpression flag without validation.
+     * SQL expressions must fit a single field in the selected dialect.
      *
      * @param string $driver Driver name (e.g., 'mysql', 'pgsql', 'oracle')
      *
@@ -132,7 +151,23 @@ class Field
      */
     public function redetectWithDriver(string $driver): self
     {
+        if ($this->identifierOnly || $this->isSubquery()) {
+            return $this;
+        }
+
         $this->isExpression = $this->detectExpression($this->name, $driver);
+
+        if ($this->isExpression && ! self::isIntegerLiteral($this->name)) {
+            $dialect = DriverFactory::create($driver);
+            SqlSecurity::validateSqlFragment(
+                $this->name,
+                $dialect->getIdentifierQuote(),
+                $dialect->getIdentifierCloseQuote(),
+                SqlConsts::FIELD_FORBIDDEN_KEYWORDS,
+                'field expression',
+                topLevelKeywords: SqlConsts::FIELD_TOP_LEVEL_KEYWORDS
+            );
+        }
 
         return $this;
     }

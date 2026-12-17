@@ -22,6 +22,14 @@ use QBuilder\QbConsts;
  */
 final class DriverFactory
 {
+    public static function sameDialect(string $left, string $right): bool
+    {
+        return $left === $right || (
+            \in_array($left, [QbConsts::DRIVER_MYSQL, QbConsts::DRIVER_PDO_MYSQL], true)
+            && \in_array($right, [QbConsts::DRIVER_MYSQL, QbConsts::DRIVER_PDO_MYSQL], true)
+        );
+    }
+
     /**
      * Create driver for specified database type.
      *

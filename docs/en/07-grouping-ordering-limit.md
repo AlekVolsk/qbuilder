@@ -2,24 +2,28 @@
 
 ## GROUP BY and HAVING
 
+Use `Field::set()` for aggregates in `SELECT` and `HAVING`. `Field::identifier()` accepts only a column name. PostgreSQL examples include `Field::set('SUM(amount) FILTER (WHERE active = 1)')` and `Field::set('MAX(EXTRACT(YEAR FROM sold_at))')`.
+
 ### Simple GROUP BY
 
 ```php
 use QBuilder\Condition\ConditionBy;
+use QBuilder\Condition\Field;
 
-$qb->select('status', 'COUNT(*) AS total')
+$qb->select('status', Field::set('COUNT(*)', '', 'total'))
     ->from('orders')
     ->groupBy(ConditionBy::groupBy()->add('status'));
 
-// SELECT `status`, COUNT(*) AS total FROM `orders` GROUP BY `status`
+// SELECT `status`, COUNT(*) AS `total` FROM `orders` GROUP BY `status`
 ```
 
 ### GROUP BY with Multiple Fields
 
 ```php
 use QBuilder\Condition\ConditionBy;
+use QBuilder\Condition\Field;
 
-$qb->select('country', 'city', 'COUNT(*) AS total')
+$qb->select('country', 'city', Field::set('COUNT(*)', '', 'total'))
     ->from('users')
     ->groupBy(
         ConditionBy::groupBy()
@@ -27,7 +31,7 @@ $qb->select('country', 'city', 'COUNT(*) AS total')
             ->add('city')
     );
 
-// SELECT `country`, `city`, COUNT(*) AS total FROM `users` GROUP BY `country`, `city`
+// SELECT `country`, `city`, COUNT(*) AS `total` FROM `users` GROUP BY `country`, `city`
 ```
 
 ### GROUP BY with a Table
@@ -48,15 +52,16 @@ $qb->groupBy(
 
 ```php
 use QBuilder\Condition\ConditionBy;
+use QBuilder\Condition\Field;
 
-$qb->select('status', 'COUNT(*) AS total')
+$qb->select('status', Field::set('COUNT(*)', '', 'total'))
     ->from('orders')
     ->groupBy(ConditionBy::groupBy()->add('status'))
     ->having()
-        ->gt('COUNT(*)', 5)
+        ->gt(Field::set('COUNT(*)'), 5)
         ->end();
 
-// SELECT `status`, COUNT(*) AS total
+// SELECT `status`, COUNT(*) AS `total`
 // FROM `orders`
 // GROUP BY `status`
 // HAVING (COUNT(*) > 5)
@@ -65,9 +70,11 @@ $qb->select('status', 'COUNT(*) AS total')
 ### HAVING with Multiple Conditions
 
 ```php
+use QBuilder\Condition\Field;
+
 $qb->having()
-    ->gt('COUNT(*)', 5)
-    ->and()->lt('SUM(total)', 10000)
+    ->gt(Field::set('COUNT(*)'), 5)
+    ->and()->lt(Field::set('SUM(total)'), 10000)
     ->end();
 
 // HAVING (COUNT(*) > 5) AND (SUM(total) < 10000)

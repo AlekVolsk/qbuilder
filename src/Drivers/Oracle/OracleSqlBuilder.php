@@ -112,7 +112,7 @@ final class OracleSqlBuilder extends AbstractSqlBuilder
     protected function formatField(array $field): string
     {
         if (($field['subqueryObj'] ?? null) instanceof QueryBuilder) {
-            $subquerySql = '(' . NestedSelect::build($field['subqueryObj']) . ')';
+            $subquerySql = '(' . NestedSelect::build($field['subqueryObj'], $this->queryBuilder) . ')';
 
             if (! empty($field['alias'])) {
                 $subquerySql .= ' AS ' . $this->driver->quoteName($field['alias']);
@@ -124,7 +124,8 @@ final class OracleSqlBuilder extends AbstractSqlBuilder
         if (true === $field['isExpression']) {
             $fieldStr = SqlSecurity::escapeIdentifiersInExpression(
                 $field['field'],
-                $this->driver->getIdentifierQuote()
+                $this->driver->getIdentifierQuote(),
+                $this->queryBuilder->getDriver()
             );
         } else {
             if (! empty($field['table'])) {

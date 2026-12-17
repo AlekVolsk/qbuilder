@@ -10,7 +10,7 @@ use QBuilder\QbConsts;
 /**
  * @internal
  */
-enum IntervalUnit: string
+enum IntervalUnitEnum: string
 {
     case Year = QbConsts::INTERVAL_YEAR;
     case Month = QbConsts::INTERVAL_MONTH;

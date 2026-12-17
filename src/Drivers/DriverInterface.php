@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Drivers;
 
 use QBuilder\Builder\ConflictBuilderInterface;
-use QBuilder\Builder\IntervalUnit;
+use QBuilder\Builder\IntervalUnitEnum;
 use QBuilder\Exceptions\InvalidQueryException;
 use QBuilder\Exceptions\UnsupportedFeatureException;
 use QBuilder\QueryBuilder;
@@ -91,7 +91,7 @@ interface DriverInterface
     /**
      * Shift a quoted column or a date expression built by this driver by a signed number of units.
      */
-    public function buildDateShift(string $expression, int $amount, IntervalUnit $unit): string;
+    public function buildDateShift(string $expression, int $amount, IntervalUnitEnum $unit): string;
 
     /**
      * Escape special characters in LIKE pattern.

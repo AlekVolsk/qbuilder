@@ -17,6 +17,9 @@ use Testo\Test;
 #[Test]
 final class ConditionAdvancedTest
 {
+    /** @var list<string> */
+    private array $warnings = [];
+
     public function testNotBetween(): void
     {
         $qb = new QueryBuilder();
@@ -121,32 +124,32 @@ final class ConditionAdvancedTest
         Assert::same($sql, 'SELECT * FROM `users` WHERE (`created_at` NOT BETWEEN \'2020-01-01\' AND \'2024-12-31\')');
     }
 
-    public function testInWithEmptyArrayReturnsFalseCondition(): void
+    public function testEmptyListsConsumeOnlyTheirOwnConnector(): void
     {
-        $qb = new QueryBuilder();
-        $sql = $qb->select('*')
-            ->from('users')
-            ->where()
-            ->in('id', [])
-            ->end()
-            ->build(true)
-        ;
+        $sql = $this->withEmptyListWarnings(static function (): string {
+            return (new QueryBuilder())->select('id')->from('items')->where()->eq('tenant', 1)
+                ->or()->in('id', [])->eq('a', 1)
+                ->or()->notIn('id', [])->eq('b', 2)
+                ->or()->bitmask('flags', [])->eq('c', 3)
+                ->or()->notBitmask('flags', [])->eq('d', 4)
+                ->or()->findInSet('tags', [])->eq('e', 5)->end()->build(true)
+            ;
+        });
 
-        Assert::same($sql, 'SELECT * FROM `users` WHERE (1 = 0)');
+        Assert::same($sql, 'SELECT `id` FROM `items` WHERE (`tenant` = 1) AND (`a` = 1) AND (`b` = 2) '
+            . 'AND (`c` = 3) AND (`d` = 4) AND (`e` = 5)');
     }
 
-    public function testNotInWithEmptyArrayReturnsTrueCondition(): void
+    public function testOnlyEmptyListsOmitWhere(): void
     {
-        $qb = new QueryBuilder();
-        $sql = $qb->select('*')
-            ->from('users')
-            ->where()
-            ->notIn('id', [])
-            ->end()
-            ->build(true)
-        ;
+        $sql = $this->withEmptyListWarnings(static function (): string {
+            return (new QueryBuilder())->update('items')->updateRow(['v' => 1])->where()
+                ->in('id', [])->notIn('id', [])->bitmask('flags', [])->notBitmask('flags', [])
+                ->findInSet('tags', [])->end()->build(true)
+            ;
+        });
 
-        Assert::same($sql, 'SELECT * FROM `users` WHERE (1 = 1)');
+        Assert::same($sql, 'UPDATE `items` SET `v` = 1');
     }
 
     public function testInWithCommaSeparatedString(): void
@@ -348,19 +351,6 @@ final class ConditionAdvancedTest
         ;
 
         Assert::same($sql, "SELECT * FROM `users` WHERE (`status` IN ('active', 'pending'))");
-    }
-
-    public function testNotInWithOnlyEmptyCommaSeparatedStringIsAlwaysTrue(): void
-    {
-        $sql = (new QueryBuilder())->select('*')
-            ->from('users')
-            ->where()
-            ->notIn('status', ',,')
-            ->end()
-            ->build(true)
-        ;
-
-        Assert::same($sql, 'SELECT * FROM `users` WHERE (1 = 1)');
     }
 
     public function testInSameOutputForWhereHavingAndJoin(): void
@@ -565,5 +555,56 @@ final class ConditionAdvancedTest
         ;
 
         Assert::same($sql, 'SELECT `u`.* FROM `users` AS `u` WHERE (`u`.`email` NOT LIKE \'%test%\')');
+    }
+
+    public function testEmptyListsInHavingAndJoin(): void
+    {
+        $qb = new QueryBuilder();
+        $sql = $this->withEmptyListWarnings(static function () use ($qb): string {
+            $join = ConditionJoin::create($qb, 'id', 'user_id', 'o')->or()->in('role', []);
+
+            return $qb->select('id')->from('orders', 'o')->innerJoin('users', 'u', $join)
+                ->having()->notIn('status', ',,')->end()->build(true)
+            ;
+        }, ['in() skipped an empty list in JOIN', 'notIn() skipped an empty list in HAVING']);
+        Assert::same($sql, 'SELECT `o`.`id` FROM `orders` AS `o` INNER JOIN `users` AS `u` '
+            . 'ON (`u`.`id` = `o`.`user_id`)');
+    }
+
+    /**
+     * @param \Closure(): string $build
+     * @param list<string>       $expected
+     */
+    private function withEmptyListWarnings(\Closure $build, array $expected = []): string
+    {
+        if ([] === $expected) {
+            foreach (['in', 'notIn', 'bitmask', 'notBitmask', 'findInSet'] as $method) {
+                $expected[] = $method . '() skipped an empty list in WHERE';
+            }
+        }
+
+        $this->warnings = [];
+        set_error_handler($this->captureWarning(...), E_USER_WARNING);
+
+        try {
+            $sql = $build();
+        } finally {
+            restore_error_handler();
+        }
+
+        Assert::same($this->warnings, $expected);
+
+        return $sql;
+    }
+
+    private function captureWarning(int $severity, string $message): bool
+    {
+        if (E_USER_WARNING !== $severity || ! str_starts_with($message, 'QBuilder: ')) {
+            return false;
+        }
+
+        $this->warnings[] = substr($message, \strlen('QBuilder: '));
+
+        return true;
     }
 }

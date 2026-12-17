@@ -42,7 +42,7 @@ final class ClickhouseSqlBuilder extends AbstractSqlBuilder
             );
         }
 
-        return $sql . $whereClause;
+        return $sql . $whereClause . $this->buildMutationLimit();
     }
 
     #[\Override]
@@ -60,7 +60,7 @@ final class ClickhouseSqlBuilder extends AbstractSqlBuilder
             );
         }
 
-        return $sql . $whereClause;
+        return $sql . $whereClause . $this->buildMutationLimit();
     }
 
     #[\Override]

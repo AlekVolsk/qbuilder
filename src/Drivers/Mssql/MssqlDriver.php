@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Drivers\Mssql;
 
 use QBuilder\Builder\ConflictBuilderInterface;
-use QBuilder\Builder\IntervalUnit;
+use QBuilder\Builder\IntervalUnitEnum;
 use QBuilder\Drivers\AbstractDriver;
 use QBuilder\Drivers\SqlBuilderInterface;
 use QBuilder\Exceptions\UnsupportedFeatureException;
@@ -69,7 +69,7 @@ final class MssqlDriver extends AbstractDriver
         return true;
     }
 
-    public function buildDateShift(string $expression, int $amount, IntervalUnit $unit): string
+    public function buildDateShift(string $expression, int $amount, IntervalUnitEnum $unit): string
     {
         return 'DATEADD(' . $unit->value . ', ' . $this->formatValue($amount) . ', ' . $expression . ')';
     }

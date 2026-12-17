@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace QBuilder\Tests\Integration;
 
+use QBuilder\Condition\Field;
 use QBuilder\QbConsts;
 use QBuilder\QueryBuilder;
 use Testo\Assert;
@@ -25,6 +26,24 @@ final class PgsqlLiveTest
     private const string MODE_DEFAULT = 'SET standard_conforming_strings = on';
 
     private const string MODE_LEGACY_STRINGS = 'SET standard_conforming_strings = off';
+
+    public function testAggregateFilterAndExtractInSelectAndHaving(): void
+    {
+        $pdo = $this->connection(self::MODE_DEFAULT);
+        $pdo->exec('CREATE TEMPORARY TABLE qb_sales (amount INT, active INT, sold_at DATE)');
+        $pdo->exec("INSERT INTO qb_sales VALUES (10, 1, '2024-01-01'), (20, 0, '2025-01-01')");
+
+        $sql = $this->builder()->select(
+            Field::set('SUM(amount) FILTER (WHERE active = 1)', '', 'paid'),
+            Field::set('MAX(EXTRACT(YEAR FROM sold_at))', '', 'last_year')
+        )->from('qb_sales')
+            ->having()->eq(Field::set('COUNT(*) FILTER (WHERE active = 1)'), 1)->end()
+            ->build(true)
+        ;
+        $statement = $pdo->query($sql);
+        Assert::instanceOf($statement, \PDOStatement::class);
+        Assert::same($statement->fetch(\PDO::FETCH_ASSOC), ['paid' => 10, 'last_year' => '2025']);
+    }
 
     #[DataProvider('provideStringModes')]
     public function testQuotePayloadDoesNotBreakOutOfLiteral(string $stringMode): void

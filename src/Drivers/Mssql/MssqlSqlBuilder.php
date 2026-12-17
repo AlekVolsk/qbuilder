@@ -109,4 +109,18 @@ final class MssqlSqlBuilder extends AbstractSqlBuilder
 
         return $sql;
     }
+
+    #[\Override]
+    protected function buildMutationTop(): string
+    {
+        $limit = $this->queryBuilder->getLimitValue();
+
+        return null === $limit ? '' : ' TOP (' . $limit . ')';
+    }
+
+    #[\Override]
+    protected function buildMutationLimit(): string
+    {
+        return '';
+    }
 }

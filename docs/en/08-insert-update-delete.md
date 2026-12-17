@@ -195,6 +195,10 @@ $qb->update('users')
 // WHERE (`email_verified` = 1) AND (`verified_at` IS NULL)
 ```
 
+### Limiting the number of affected rows
+
+For UPDATE and DELETE, `limit(n)` is supported on MySQL/MariaDB (`LIMIT n`) and MS SQL Server (`TOP (n)`). Other dialects throw `UnsupportedFeatureException` for a positive limit; SQLite support is not assumed because it depends on server build options. Mutation offsets and `WITH TIES` are rejected on every dialect. `limit(0)` removes the restriction. A limit does not define row order: to select particular rows, put ORDER BY and LIMIT inside a SELECT passed to `updateFromSelect()` or `deleteFromSelect()`.
+
 ### UPDATE with LIMIT (MySQL)
 
 ```php

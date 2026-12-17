@@ -95,22 +95,38 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
     public function buildUpdate(): string
     {
         $fromTable = $this->queryBuilder->getFromTable();
-        $sql = 'UPDATE ' . $this->driver->quoteName($fromTable);
+        $sql = 'UPDATE' . $this->buildMutationTop() . ' ' . $this->driver->quoteName($fromTable);
 
         $sql .= "\nSET " . $this->buildUpdateSets();
 
-        return $sql . $this->buildMutationWhereClause();
+        return $sql . $this->buildMutationWhereClause() . $this->buildMutationLimit();
     }
 
     public function buildDelete(): string
     {
         $fromTable = $this->queryBuilder->getFromTable();
-        $sql = 'DELETE FROM ' . $this->driver->quoteName($fromTable);
+        $sql = 'DELETE' . $this->buildMutationTop() . ' FROM ' . $this->driver->quoteName($fromTable);
 
-        return $sql . $this->buildMutationWhereClause();
+        return $sql . $this->buildMutationWhereClause() . $this->buildMutationLimit();
     }
 
     abstract public function buildProcedure(): string;
+
+    protected function buildMutationTop(): string
+    {
+        return '';
+    }
+
+    protected function buildMutationLimit(): string
+    {
+        if (null !== $this->queryBuilder->getLimitValue()) {
+            throw new UnsupportedFeatureException(
+                $this->queryBuilder->getDriver() . ' does not support LIMIT on UPDATE or DELETE in QBuilder'
+            );
+        }
+
+        return '';
+    }
 
     protected function buildForUpdateClause(): string
     {
@@ -213,7 +229,8 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
         }
 
         foreach ($this->queryBuilder->getJoinFromSelectClauses() as $join) {
-            $sql .= "\n" . $join['type'] . ' JOIN (' . NestedSelect::build($join['subQuery']) . ')';
+            $source = NestedSelect::build($join['subQuery'], $this->queryBuilder);
+            $sql .= "\n" . $join['type'] . ' JOIN (' . $source . ')';
 
             if (! empty($join['alias'])) {
                 $sql .= $this->getAliasKeyword() . $this->driver->quoteName($join['alias']);
@@ -340,7 +357,7 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
     protected function formatField(array $field): string
     {
         if (($field['subqueryObj'] ?? null) instanceof QueryBuilder) {
-            $subquerySql = '(' . NestedSelect::build($field['subqueryObj']) . ')';
+            $subquerySql = '(' . NestedSelect::build($field['subqueryObj'], $this->queryBuilder) . ')';
 
             if (! empty($field['alias'])) {
                 $subquerySql .= ' AS ' . $this->driver->quoteName($field['alias']);
@@ -352,7 +369,8 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
         if (true === $field['isExpression']) {
             $fieldStr = SqlSecurity::escapeIdentifiersInExpression(
                 $field['field'],
-                $this->driver->getIdentifierQuote()
+                $this->driver->getIdentifierQuote(),
+                $this->queryBuilder->getDriver()
             );
         } else {
             if (! empty($field['table'])) {
@@ -378,6 +396,8 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
      */
     protected function buildJoinConditions(ConditionJoin $conditions): string
     {
+        $conditions->assertDialect($this->queryBuilder->getDriver());
+
         return $conditions->build();
     }
 
@@ -399,7 +419,7 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
             $sql .= ' (' . implode(', ', $validatedFields) . ')';
         }
 
-        return $sql . "\n" . NestedSelect::build($subQuery);
+        return $sql . "\n" . NestedSelect::build($subQuery, $this->queryBuilder);
     }
 
     /**
@@ -466,17 +486,18 @@ abstract class AbstractSqlBuilder implements SqlBuilderInterface
      */
     protected function buildMutationWhereClause(): string
     {
-        $data = $this->queryBuilder->getInsertData();
-        $prefix = 'UPDATE' === $this->queryBuilder->getType() ? '_update' : '_delete';
-        $subQuery = $data[$prefix . '_subquery'] ?? null;
+        if (null !== $this->queryBuilder->getOffsetValue() || $this->queryBuilder->isLimitWithTies()) {
+            throw new UnsupportedFeatureException('UPDATE and DELETE do not support OFFSET or WITH TIES');
+        }
 
-        if (! $subQuery instanceof QueryBuilder) {
+        $selection = $this->queryBuilder->getMutationSelection();
+
+        if (null === $selection) {
             return $this->buildWhereClause();
         }
 
-        $idField = $data[$prefix . '_id_field'] ?? 'id';
-        $idField = \is_string($idField) && '' !== $idField ? $idField : 'id';
-        $sql = "\nWHERE " . $this->driver->quoteName($idField) . " IN (\n" . NestedSelect::build($subQuery) . "\n)";
+        $sql = "\nWHERE " . $this->driver->quoteName($selection['field'])
+            . " IN (\n" . NestedSelect::build($selection['source'], $this->queryBuilder) . "\n)";
         $where = $this->queryBuilder->getWhereBuilder();
 
         if ($where instanceof ConditionBuilder && $where->hasConditions()) {

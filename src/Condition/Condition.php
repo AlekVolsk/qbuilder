@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace QBuilder\Condition;
 
+use QBuilder\Drivers\DriverFactory;
 use QBuilder\Drivers\DriverInterface;
+use QBuilder\Exceptions\InvalidQueryException;
 use QBuilder\Exceptions\UnsupportedFeatureException;
 use QBuilder\QbConsts;
 use QBuilder\QueryBuilder;
@@ -26,6 +28,7 @@ abstract class Condition
 
     protected string $currentLogic = 'AND';
     protected int $paramCounter = 0;
+    private ?string $conditionDialect = null;
 
     /**
      * @param QueryBuilder $queryBuilder Parent query builder
@@ -116,14 +119,14 @@ abstract class Condition
      *
      * Array elements are kept as is, including empty strings and NULL.
      * A comma-separated string is split and its empty elements are dropped.
-     * Empty list gives an always-false condition.
+     * An empty list omits the condition and consumes its connector.
      *
      * @param Field|string                    $field  Field name
      * @param array<array-key,?scalar>|string $values Array of values or comma-separated string
      */
     public function in(Field|string $field, array|string $values): static
     {
-        return $this->addInCondition($field, $values, 'IN', '1 = 0');
+        return $this->addInCondition($field, $values, 'IN');
     }
 
     /**
@@ -131,14 +134,14 @@ abstract class Condition
      *
      * Array elements are kept as is, including empty strings and NULL.
      * A comma-separated string is split and its empty elements are dropped.
-     * Empty list gives an always-true condition.
+     * An empty list omits the condition and consumes its connector.
      *
      * @param Field|string                    $field  Field name
      * @param array<array-key,?scalar>|string $values Array of values or comma-separated string
      */
     public function notIn(Field|string $field, array|string $values): static
     {
-        return $this->addInCondition($field, $values, 'NOT IN', '1 = 1');
+        return $this->addInCondition($field, $values, 'NOT IN');
     }
 
     /**
@@ -268,6 +271,10 @@ abstract class Condition
      */
     public function bitmask(Field|string $field, array $masks): static
     {
+        if ([] === $masks) {
+            return $this->skipCondition(__FUNCTION__);
+        }
+
         $fieldName = $this->formatFieldName($field);
         $conditions = [];
 
@@ -282,9 +289,7 @@ abstract class Condition
             }
         }
 
-        if ([] !== $conditions) {
-            $this->addRawCondition(implode(' AND ', $conditions));
-        }
+        $this->addRawCondition(implode(' AND ', $conditions));
 
         return $this;
     }
@@ -304,6 +309,10 @@ abstract class Condition
      */
     public function notBitmask(Field|string $field, array $masks): static
     {
+        if ([] === $masks) {
+            return $this->skipCondition(__FUNCTION__);
+        }
+
         $fieldName = $this->formatFieldName($field);
         $conditions = [];
 
@@ -318,9 +327,7 @@ abstract class Condition
             }
         }
 
-        if ([] !== $conditions) {
-            $this->addRawCondition('NOT (' . implode(' AND ', $conditions) . ')');
-        }
+        $this->addRawCondition('NOT (' . implode(' AND ', $conditions) . ')');
 
         return $this;
     }
@@ -346,6 +353,10 @@ abstract class Condition
      */
     public function findInSet(Field|string $field, array|string $values): static
     {
+        if ([] === $values) {
+            return $this->skipCondition(__FUNCTION__);
+        }
+
         $driverName = $this->queryBuilder->getDriver();
 
         if (! \in_array($driverName, [QbConsts::DRIVER_MYSQL, QbConsts::DRIVER_PDO_MYSQL], true)) {
@@ -365,13 +376,7 @@ abstract class Condition
             $conditions[] = "FIND_IN_SET({$escapedValue}, {$fieldName})";
         }
 
-        if ([] !== $conditions) {
-            if (1 === \count($conditions)) {
-                $this->addRawCondition($conditions[0]);
-            } else {
-                $this->addRawCondition(implode(' OR ', $conditions));
-            }
-        }
+        $this->addRawCondition(implode(' OR ', $conditions));
 
         return $this;
     }
@@ -386,9 +391,18 @@ abstract class Condition
         if ([] === $this->conditions) {
             return '';
         }
+        $this->assertDialect($this->queryBuilder->getDriver());
         $sqlParts = $this->conditions;
 
         return ' ' . implode(' ', $sqlParts);
+    }
+
+    /** @internal */
+    public function assertDialect(string $driver): void
+    {
+        if (null !== $this->conditionDialect && ! DriverFactory::sameDialect($this->conditionDialect, $driver)) {
+            throw new InvalidQueryException('Conditions must use the same SQL dialect as their query');
+        }
     }
 
     /**
@@ -405,6 +419,7 @@ abstract class Condition
     public function reset(): void
     {
         $this->conditions = [];
+        $this->conditionDialect = null;
         $this->bindParams = [];
         $this->currentLogic = 'AND';
         $this->paramCounter = 0;
@@ -543,6 +558,9 @@ abstract class Condition
      */
     protected function addRawCondition(string $condition): void
     {
+        $this->assertDialect($this->queryBuilder->getDriver());
+        $this->conditionDialect = $this->queryBuilder->getDriver();
+
         if ([] !== $this->conditions) {
             $this->conditions[] = $this->currentLogic;
         }
@@ -613,25 +631,21 @@ abstract class Condition
     /**
      * Add IN / NOT IN condition.
      *
-     * @param Field|string                    $field          Field name
-     * @param array<array-key,?scalar>|string $values         Array of values or comma-separated string
-     * @param string                          $operator       IN or NOT IN
-     * @param string                          $emptyCondition Condition used for an empty list
+     * @param Field|string                    $field    Field name
+     * @param array<array-key,?scalar>|string $values   Array of values or comma-separated string
+     * @param string                          $operator IN or NOT IN
      */
     protected function addInCondition(
         Field|string $field,
         array|string $values,
-        string $operator,
-        string $emptyCondition
+        string $operator
     ): static {
         if (\is_string($values)) {
             $values = array_filter(explode(',', $values), static fn (string $v): bool => '' !== $v);
         }
 
         if ([] === $values) {
-            $this->addRawCondition($emptyCondition);
-
-            return $this;
+            return $this->skipCondition('IN' === $operator ? 'in' : 'notIn');
         }
 
         $valuesList = implode(', ', array_map(fn ($v): string => $this->formatValue($v), $values));
@@ -715,6 +729,14 @@ abstract class Condition
         }
 
         $this->addRawCondition($field1Name . ' ' . $operator . ' ' . $field2Name);
+
+        return $this;
+    }
+
+    private function skipCondition(string $method): static
+    {
+        $this->currentLogic = 'AND';
+        trigger_error("QBuilder: {$method}() skipped an empty list in {$this->clauseType}", E_USER_WARNING);
 
         return $this;
     }

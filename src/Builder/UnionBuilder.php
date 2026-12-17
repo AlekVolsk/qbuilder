@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace QBuilder\Builder;
 
 use QBuilder\Condition\ConditionBy;
+use QBuilder\Drivers\DriverFactory;
 use QBuilder\Drivers\DriverInterface;
+use QBuilder\Exceptions\InvalidQueryException;
 use QBuilder\QbConsts;
 use QBuilder\QueryBuilder;
 use QBuilder\Services\SqlCompactor;
@@ -47,6 +49,7 @@ class UnionBuilder
 
     /** @var list<int> */
     private array $lockedOperands = [];
+    private ?string $operandDialect = null;
 
     /**
      * @param QueryBuilder $queryBuilder Parent QueryBuilder
@@ -60,7 +63,10 @@ class UnionBuilder
      */
     public function add(QueryBuilder|string $query): self
     {
+        $this->assertDialect();
+
         if ($query instanceof QueryBuilder) {
+            NestedSelect::assertCompatible($query, $this->queryBuilder);
             $sql = $query->build();
 
             if ($query->isForUpdate()) {
@@ -71,6 +77,8 @@ class UnionBuilder
         } elseif (\is_string($query)) {
             $this->queries[] = $query;
         }
+
+        $this->operandDialect = $this->queryBuilder->getDriver();
 
         return $this;
     }
@@ -140,6 +148,8 @@ class UnionBuilder
      */
     public function build(bool $compact = false): string
     {
+        $this->assertDialect();
+
         if ([] === $this->queries) {
             return '';
         }
@@ -194,6 +204,7 @@ class UnionBuilder
     {
         $this->queries = [];
         $this->lockedOperands = [];
+        $this->operandDialect = null;
         $this->useUnionAll = false;
         $this->orderBy = [];
         $this->limitValue = null;
@@ -224,5 +235,15 @@ class UnionBuilder
     protected function getDriverInstance(): DriverInterface
     {
         return $this->queryBuilder->getDriverInstance();
+    }
+
+    private function assertDialect(): void
+    {
+        if (
+            null !== $this->operandDialect
+            && ! DriverFactory::sameDialect($this->operandDialect, $this->queryBuilder->getDriver())
+        ) {
+            throw new InvalidQueryException('UNION operands must use the same SQL dialect');
+        }
     }
 }

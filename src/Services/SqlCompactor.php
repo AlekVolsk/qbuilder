@@ -16,8 +16,6 @@ use QBuilder\QbConsts;
  */
 final class SqlCompactor
 {
-    private const array CLOSING_QUOTES = ["'" => "'", '"' => '"', '`' => '`', '[' => ']'];
-
     /**
      * @param bool $backslashEscapes Whether backslash escapes the next character inside '...' and "..."
      *                               (MySQL default sql_mode, ClickHouse)
@@ -47,8 +45,8 @@ final class SqlCompactor
             $char = $sql[$i];
             $next = $i + 1 < $length ? $sql[$i + 1] : '';
 
-            if (isset(self::CLOSING_QUOTES[$char])) {
-                $end = $this->findQuotedEnd($sql, $i, self::CLOSING_QUOTES[$char]);
+            if (isset(SqlConsts::CLOSING_QUOTES[$char])) {
+                $end = $this->findQuotedEnd($sql, $i, SqlConsts::CLOSING_QUOTES[$char]);
                 $result .= substr($sql, $i, $end - $i);
                 $i = $end;
 

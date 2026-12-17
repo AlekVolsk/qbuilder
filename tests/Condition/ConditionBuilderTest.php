@@ -46,20 +46,6 @@ final class ConditionBuilderTest
         Assert::same($sql, 'SELECT * FROM `users` WHERE (`role` IN (\'admin\', \'user\', \'guest\'))');
     }
 
-    public function testInWithEmptyArray(): void
-    {
-        $qb = new QueryBuilder();
-        $sql = $qb->select('*')
-            ->from('users')
-            ->where()
-            ->in('role', [])
-            ->end()
-            ->build(true)
-        ;
-
-        Assert::same($sql, 'SELECT * FROM `users` WHERE (1 = 0)');
-    }
-
     public function testInWithNullValues(): void
     {
         $qb = new QueryBuilder();
@@ -114,20 +100,6 @@ final class ConditionBuilderTest
         ;
 
         Assert::same($sql, 'SELECT * FROM `users` WHERE (`role` NOT IN (\'admin\', \'user\'))');
-    }
-
-    public function testNotInWithEmptyArray(): void
-    {
-        $qb = new QueryBuilder();
-        $sql = $qb->select('*')
-            ->from('users')
-            ->where()
-            ->notIn('role', [])
-            ->end()
-            ->build(true)
-        ;
-
-        Assert::same($sql, 'SELECT * FROM `users` WHERE (1 = 1)');
     }
 
     public function testInSubquery(): void
@@ -484,6 +456,15 @@ final class ConditionBuilderTest
             'SELECT * FROM `users` WHERE (`status` = \'active\') AND ((`role` = \'admin\') OR (`role` = '
                 . '\'moderator\'))'
         );
+    }
+
+    public function testEmptyOrGroupWithEndDoesNotChangeTheNextCondition(): void
+    {
+        $qb = (new QueryBuilder())->select('id')->from('items');
+        $qb->where()->eq('tenant', 1)->orGroup()->end();
+        $sql = $qb->where()->eq('active', 1)->end()->build(true);
+
+        Assert::same($sql, 'SELECT `id` FROM `items` WHERE (`tenant` = 1) AND (`active` = 1)');
     }
 
     public function testOrGroupWithoutClosure(): void

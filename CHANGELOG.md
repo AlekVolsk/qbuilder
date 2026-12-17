@@ -1,15 +1,31 @@
 # Changelog
 
-## [2.1.0] - 2026-12-16
+## [2.1.0] - 2026-12-17
 
 ### Added
 
 - `QueryBuilder::forUpdate()` for locking reads: `FOR UPDATE` on MySQL/MariaDB, PostgreSQL and Oracle, and `WITH (UPDLOCK)` on MS SQL Server. SQLite and ClickHouse throw `UnsupportedFeatureException`.
 - `updateIncrement()` and `updateDecrement()` for numeric column arithmetic, `updateDateAdd()` and `updateDateSub()` for calendar shifts by an integer with a `QbConsts::INTERVAL_*` unit or a `DateInterval`. The last assignment to each field wins, including assignments from `updateRow()`.
+- `Field::identifier()` for strict dynamic column references and SQL Server `TOP (n)` for limited UPDATE/DELETE.
+
+### Changed
+
+- **Breaking behavior:** empty lists in `in()` and `notIn()` omit the predicate instead of emitting a constant. Empty arrays in `findInSet()`, `bitmask()` and `notBitmask()` also omit the predicate and its connector, emitting `E_USER_WARNING`. Check required lists before building a query: an empty list can leave an UPDATE or DELETE without a WHERE clause.
+- Centralized internal SQL constants and per-driver lookup tables in `SqlConsts`.
+
+### Security
+
+- `updateFromSelect()` and `deleteFromSelect()` restrict changes to rows matching both the subquery and the entire `where()` group, including `OR` branches. Dropping either filter could update or delete unintended rows.
+- Empty condition groups leave the parent operator unchanged. An empty `orGroup()` cannot turn the next implicit `AND` into `OR`.
+- `insertFrom()` requires an INSERT with a SELECT source. A rejected call preserves the selection of `updateFromSelect()` and `deleteFromSelect()`.
+- Field expressions stay within one expression: comments, statement separators, unbalanced parentheses and query clauses are rejected; use `Field::subquery()` for SELECT expressions. Expression formatting preserves literals and quoted identifiers.
+- Changing dialect after SQL fragments have been formed is rejected. Nested queries, JOIN conditions, UNION operands and conflict handlers must match their parent dialect.
+- Unsupported UPDATE/DELETE limits, offsets and WITH TIES are rejected instead of being ignored.
 
 ### Fixed
 
-- `updateFromSelect()` and `deleteFromSelect()` restrict changes to rows matching both the subquery and the entire `where()` group, including `OR` branches. Dropping either filter could update or delete unintended rows.
+- `Field::set()` accepts aggregate expressions with `FILTER (WHERE …)` and nested `EXTRACT(… FROM …)` in SELECT and HAVING while rejecting top-level WHERE and FROM clauses.
+- Documentation distinguishes quoted object names from SQL function calls and specifies the trust boundary of Field expressions.
 
 ## [2.0.1] - 2026-12-06
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace QBuilder;
 
+use QBuilder\Builder\AbstractConflictBuilder;
 use QBuilder\Builder\ConflictBuilderInterface;
 use QBuilder\Builder\NestedSelect;
 use QBuilder\Builder\RecursiveCteBuilder;
@@ -142,6 +143,9 @@ class QueryBuilder
     /** @var array<string,UpdateExpression> */
     private array $updateExpressions = [];
 
+    /** @var null|array{source:self,field:string} */
+    private ?array $mutationSelection = null;
+
     /**
      * @param string $driver Database driver (by default mysql)
      *
@@ -158,6 +162,7 @@ class QueryBuilder
      * @param string $driver Database driver
      *
      * @throws UnsupportedFeatureException If driver is not supported
+     * @throws InvalidQueryException       If changing dialect would invalidate stored SQL
      *
      * @example
      * $qb->setDriver(QbConsts::DRIVER_POSTGRESQL);
@@ -171,6 +176,10 @@ class QueryBuilder
                 "Unsupported database driver: '{$driver}'. Supported drivers: "
                     . implode(', ', $supportedDrivers)
             );
+        }
+
+        if (! DriverFactory::sameDialect($this->driver, $driver) && $this->hasDialectSpecificSql()) {
+            throw new InvalidQueryException('Cannot change dialect after SQL fragments have been built');
         }
 
         $this->driver = $driver;
@@ -319,7 +328,7 @@ class QueryBuilder
     public function from(self|string $table, string $alias = ''): self
     {
         if ($table instanceof self) {
-            $this->fromTable = '(' . NestedSelect::build($table) . ')';
+            $this->fromTable = '(' . NestedSelect::build($table, $this) . ')';
             $this->fromAlias = SqlSecurity::validateAliasName($alias, $this->driver);
             $this->fromIsSubquery = true;
             $this->indexHintTarget = 'subquery';
@@ -899,6 +908,11 @@ class QueryBuilder
      */
     public function insertFrom(self $subQuery, array $fields = []): self
     {
+        if ('INSERT' !== $this->type) {
+            throw new InvalidQueryException('insertFrom() requires an INSERT and a SELECT source');
+        }
+
+        NestedSelect::assertCompatible($subQuery, $this);
         $this->insertData = [
             '_subquery' => $subQuery,
             '_fields' => $fields,
@@ -970,6 +984,10 @@ class QueryBuilder
      */
     public function insertConflictHandler(ConflictBuilderInterface $builder): self
     {
+        if ($builder instanceof AbstractConflictBuilder) {
+            $builder->assertDialect($this->getDriverInstance());
+        }
+
         $this->insertConflictData = $builder->build();
 
         return $this;
@@ -1056,14 +1074,20 @@ class QueryBuilder
         array $data,
         string $idField = 'id'
     ): self {
+        NestedSelect::assertCompatible($subQuery, $this);
+
+        if ($subQuery === $this) {
+            throw new InvalidQueryException('UPDATE needs a separate SELECT source');
+        }
+
         $this->reset();
         $this->type = 'UPDATE';
         $this->fromTable = SqlSecurity::validateTableName($table, $this->driver);
         $this->updateData = $data;
 
-        $this->insertData = [
-            '_update_subquery' => $subQuery,
-            '_update_id_field' => SqlSecurity::validateFieldName($idField, $this->driver),
+        $this->mutationSelection = [
+            'source' => $subQuery,
+            'field' => SqlSecurity::validateFieldName($idField, $this->driver),
         ];
 
         return $this;
@@ -1105,13 +1129,19 @@ class QueryBuilder
      */
     public function deleteFromSelect(string $table, self $subQuery, string $idField = 'id'): self
     {
+        NestedSelect::assertCompatible($subQuery, $this);
+
+        if ($subQuery === $this) {
+            throw new InvalidQueryException('DELETE needs a separate SELECT source');
+        }
+
         $this->reset();
         $this->type = 'DELETE';
         $this->fromTable = SqlSecurity::validateTableName($table, $this->driver);
 
-        $this->insertData = [
-            '_delete_subquery' => $subQuery,
-            '_delete_id_field' => SqlSecurity::validateFieldName($idField, $this->driver),
+        $this->mutationSelection = [
+            'source' => $subQuery,
+            'field' => SqlSecurity::validateFieldName($idField, $this->driver),
         ];
 
         return $this;
@@ -1371,6 +1401,16 @@ class QueryBuilder
     }
 
     /**
+     * @internal
+     *
+     * @return null|array{source:self,field:string}
+     */
+    public function getMutationSelection(): ?array
+    {
+        return $this->mutationSelection;
+    }
+
+    /**
      * @return array<int,array<string,?scalar>>
      */
     public function getInsertRows(): array
@@ -1596,6 +1636,7 @@ class QueryBuilder
         $this->offsetValue = null;
         $this->limitWithTies = false;
         $this->insertData = [];
+        $this->mutationSelection = null;
         $this->insertRows = [];
         $this->insertFields = [];
         $this->insertConflictData = '';
@@ -1605,6 +1646,22 @@ class QueryBuilder
         $this->unionAll = false;
         $this->procedureName = '';
         $this->procedureParams = [];
+    }
+
+    private function hasDialectSpecificSql(): bool
+    {
+        return true === $this->whereBuilder?->hasConditions()
+            || true === $this->havingBuilder?->hasConditions()
+            || $this->fromIsSubquery
+            || [] !== $this->joinClauses
+            || [] !== $this->joinFromSelectClauses
+            || '' !== $this->insertConflictData
+            || [] !== $this->insertData
+            || null !== $this->mutationSelection
+            || array_any(
+                $this->selectFields,
+                static fn (array $field): bool => true === $field['isExpression'] || true === $field['isSubquery']
+            );
     }
 
     private function setUpdateExpression(string $field, UpdateExpression $expression): self

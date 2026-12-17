@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Drivers\Pgsql;
 
 use QBuilder\Builder\ConflictBuilderInterface;
-use QBuilder\Builder\IntervalUnit;
+use QBuilder\Builder\IntervalUnitEnum;
 use QBuilder\Drivers\AbstractDriver;
 use QBuilder\Drivers\SqlBuilderInterface;
 use QBuilder\Exceptions\InvalidQueryException;
@@ -74,7 +74,7 @@ final class PgsqlDriver extends AbstractDriver
         return str_contains($value, '\\') ? 'E' . $quoted : $quoted;
     }
 
-    public function buildDateShift(string $expression, int $amount, IntervalUnit $unit): string
+    public function buildDateShift(string $expression, int $amount, IntervalUnitEnum $unit): string
     {
         $interval = $this->formatValue(abs($amount) . ' ' . strtolower($unit->value));
 

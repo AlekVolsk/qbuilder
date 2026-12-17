@@ -104,14 +104,23 @@ $qb->from('fields');  // ✔️ OK - will be escaped as `fields`
 $qb->from('order');   // ✔️ OK - will be escaped as `order`
 ```
 
-## Dangerous Functions
+## Object names and access rights
 
-QueryBuilder **blocks** dangerous SQL functions:
+Quoting is not an object allowlist. `from('LOAD_FILE')` quotes a table name rather than invoking a function; `from('INFORMATION_SCHEMA')` is also an identifier. These names do not cause exceptions on their own. Restrict access to tables and schemas through database privileges and an application-level name allowlist.
 
-```php
-$qb->from('LOAD_FILE');        // ❌ Exception
-$qb->from('INFORMATION_SCHEMA'); // ❌ Exception
-```
+## Field identifiers and expressions
+
+For dynamic column names use `Field::identifier($name, $tableOrAlias = '', $alias = '')`: it accepts only a simple name without quotes, dots, `*`, numeric literals or SQL expressions. The table name and alias are validated separately. Permission to access a particular column remains the caller's responsibility.
+
+`Field::set()` supports developer-written expressions such as `SUM(price)`, `price * qty` and `CASE … END`. Expressions are checked in the selected dialect with `validateSqlFragment()`: they cannot leave their parentheses, introduce a second list item, comment, statement separator or separate query. For subqueries use `Field::subquery($select, $alias)`. Formatting leaves literals and already quoted parts unchanged.
+
+> Structural validation does not make an arbitrary SQL function safe or restrict its cost or privileges. Do not pass external strings to `Field::set()` as expressions. Pass values separately through condition methods and `updateRow()`, and dynamic names through `Field::identifier()`.
+
+## Dialect consistency
+
+`setDriver()` cannot change dialect after conditions, JOINs, SELECT expressions, subqueries or a built conflict handler have introduced SQL fragments. It throws `InvalidQueryException` without changing the driver. Choosing a driver remains possible while state consists only of structured names and values, including computed assignments. `mysql` and `pdomysql` are considered the same dialect.
+
+Nested SELECTs, JOIN conditions and conflict handlers must match their parent's dialect. UNION records the dialect of its stored SQL and rejects an incompatible driver change. Strings passed to `union()->add($sql)` are trusted, ready-made SQL: the library does not translate them between dialects.
 
 ---
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Drivers\Mysql;
 
 use QBuilder\Builder\AbstractOnConflictBuilder;
+use QBuilder\Services\SqlConsts;
 
 /**
  * ON DUPLICATE KEY UPDATE builder for MySQL.
@@ -57,7 +58,7 @@ final class MysqlOnDuplicateKeyUpdateBuilder extends AbstractOnConflictBuilder
         $driver = $this->getDriver();
 
         if ($driver instanceof MysqlDriver && $driver->supportsInsertRowAlias()) {
-            return $driver->quoteName(MysqlDriver::INSERT_ROW_ALIAS) . '.' . $quotedField;
+            return $driver->quoteName(SqlConsts::MYSQL_INSERT_ROW_ALIAS) . '.' . $quotedField;
         }
 
         return 'VALUES(' . $quotedField . ')';

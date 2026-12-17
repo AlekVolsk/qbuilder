@@ -13,7 +13,7 @@ use QBuilder\Exceptions\InvalidQueryException;
 final readonly class UpdateExpression
 {
     /**
-     * @param float|int|list<array{IntervalUnit, int}> $value
+     * @param float|int|list<array{IntervalUnitEnum, int}> $value
      */
     private function __construct(private array|float|int $value, private bool $subtract) {}
 
@@ -29,7 +29,7 @@ final readonly class UpdateExpression
     public static function date(\DateInterval|int $value, ?string $unit, bool $subtract): self
     {
         if (\is_int($value)) {
-            $part = IntervalUnit::tryFrom($unit ?? '');
+            $part = IntervalUnitEnum::tryFrom($unit ?? '');
 
             if (null === $part) {
                 throw new InvalidQueryException('An integer date shift requires a QbConsts::INTERVAL_* unit');
@@ -53,12 +53,12 @@ final readonly class UpdateExpression
 
             $subtract = $subtract !== (0 !== $value->invert);
             $parts = [
-                [IntervalUnit::Year, $value->y],
-                [IntervalUnit::Month, $value->m],
-                [IntervalUnit::Day, $value->d],
-                [IntervalUnit::Hour, $value->h],
-                [IntervalUnit::Minute, $value->i],
-                [IntervalUnit::Second, $value->s],
+                [IntervalUnitEnum::Year, $value->y],
+                [IntervalUnitEnum::Month, $value->m],
+                [IntervalUnitEnum::Day, $value->d],
+                [IntervalUnitEnum::Hour, $value->h],
+                [IntervalUnitEnum::Minute, $value->i],
+                [IntervalUnitEnum::Second, $value->s],
             ];
         }
 

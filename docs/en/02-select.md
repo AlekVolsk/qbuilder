@@ -11,6 +11,10 @@ $qb->select('id', 'name', 'email')
 // SELECT `id`, `name`, `email` FROM `users`
 ```
 
+### Dynamic column names
+
+For a name selected at runtime use `Field::identifier($name, $table = '', $alias = '')`. It does not interpret SQL or expand `*`; an expression instead of a name throws `InvalidIdentifierException`. Supply the table name separately. Syntax validation does not replace a column allowlist. Developer-written expressions use `Field::set()`; see the [trust boundary](11-security.md).
+
 ### All Fields
 
 ```php
@@ -66,10 +70,12 @@ $qb->select(
 ### SQL Functions
 
 ```php
+use QBuilder\Condition\Field;
+
 $qb->select(
-    'COUNT(*) AS total',
-    'MAX(price) AS max_price',
-    'MIN(created_at) AS first_date'
+    Field::set('COUNT(*)', '', 'total'),
+    Field::set('MAX(price)', '', 'max_price'),
+    Field::set('MIN(created_at)', '', 'first_date')
 )->from('orders');
 
 // SELECT COUNT(*) AS total, MAX(`price`) AS max_price, MIN(`created_at`) AS first_date FROM `orders`

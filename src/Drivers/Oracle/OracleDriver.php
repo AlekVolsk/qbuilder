@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Drivers\Oracle;
 
 use QBuilder\Builder\ConflictBuilderInterface;
-use QBuilder\Builder\IntervalUnit;
+use QBuilder\Builder\IntervalUnitEnum;
 use QBuilder\Drivers\AbstractDriver;
 use QBuilder\Drivers\SqlBuilderInterface;
 use QBuilder\QueryBuilder;
@@ -44,15 +44,15 @@ final class OracleDriver extends AbstractDriver
         return str_replace("'", "''", $value);
     }
 
-    public function buildDateShift(string $expression, int $amount, IntervalUnit $unit): string
+    public function buildDateShift(string $expression, int $amount, IntervalUnitEnum $unit): string
     {
-        if (IntervalUnit::Week === $unit) {
-            $amount = IntervalUnit::weeksToDays($amount);
-            $unit = IntervalUnit::Day;
+        if (IntervalUnitEnum::Week === $unit) {
+            $amount = IntervalUnitEnum::weeksToDays($amount);
+            $unit = IntervalUnitEnum::Day;
         }
 
         $function = match ($unit) {
-            IntervalUnit::Year, IntervalUnit::Month => 'NUMTOYMINTERVAL',
+            IntervalUnitEnum::Year, IntervalUnitEnum::Month => 'NUMTOYMINTERVAL',
             default => 'NUMTODSINTERVAL',
         };
 

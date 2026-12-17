@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Traits;
 
 use QBuilder\Exceptions\InvalidIdentifierException;
+use QBuilder\Services\SqlConsts;
 use QBuilder\Services\SqlSecurity;
 
 /**
@@ -44,7 +45,7 @@ trait ExpressionsTrait
             );
         }
 
-        $this->validateFragment($expression, self::FRAGMENT_FORBIDDEN_KEYWORDS, 'expression');
+        $this->validateFragment($expression, SqlConsts::FRAGMENT_FORBIDDEN_KEYWORDS, 'expression');
 
         $this->updates[] = $this->quoteField($validatedField) . " = {$expression}";
 
@@ -79,7 +80,7 @@ trait ExpressionsTrait
 
             $this->validateFragment(
                 $condition,
-                array_values(array_diff(self::FRAGMENT_FORBIDDEN_KEYWORDS, ['WHEN', 'THEN', 'ELSE'])),
+                array_values(array_diff(SqlConsts::FRAGMENT_FORBIDDEN_KEYWORDS, ['WHEN', 'THEN', 'ELSE'])),
                 'CASE condition'
             );
         }

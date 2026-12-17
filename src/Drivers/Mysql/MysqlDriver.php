@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace QBuilder\Drivers\Mysql;
 
 use QBuilder\Builder\ConflictBuilderInterface;
-use QBuilder\Builder\IntervalUnit;
+use QBuilder\Builder\IntervalUnitEnum;
 use QBuilder\Drivers\AbstractDriver;
 use QBuilder\Drivers\SqlBuilderInterface;
 use QBuilder\Exceptions\UnsupportedFeatureException;
@@ -20,8 +20,6 @@ use QBuilder\QueryBuilder;
  */
 final class MysqlDriver extends AbstractDriver
 {
-    public const string INSERT_ROW_ALIAS = 'new';
-
     public function getSqlBuilder(QueryBuilder $queryBuilder): SqlBuilderInterface
     {
         return new MysqlSqlBuilder($queryBuilder, $this);
@@ -58,7 +56,7 @@ final class MysqlDriver extends AbstractDriver
         return str_replace(['\\', "'"], ['\\\\', "''"], $value);
     }
 
-    public function buildDateShift(string $expression, int $amount, IntervalUnit $unit): string
+    public function buildDateShift(string $expression, int $amount, IntervalUnitEnum $unit): string
     {
         $function = $amount < 0 ? 'DATE_SUB' : 'DATE_ADD';
 

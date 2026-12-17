@@ -169,6 +169,10 @@ class RecursiveCteBuilder
             throw new MissingRequirementException('Final SELECT query is required for recursive CTE');
         }
 
+        NestedSelect::assertCompatible($this->baseQuery, $this->queryBuilder);
+        NestedSelect::assertCompatible($this->recursiveQuery, $this->queryBuilder);
+        NestedSelect::assertCompatible($this->finalSelect, $this->queryBuilder);
+
         $driver = $this->getDriverInstance();
         $sql = 'WITH RECURSIVE ' . $driver->quoteName($this->cteName) . " AS (\n";
 

@@ -172,7 +172,7 @@ final class SqlSecurity
     }
 
     /**
-     * Validate an SQL fragment that becomes the right-hand side of an assignment.
+     * Validate a field expression or the right-hand side of an assignment.
      *
      * The fragment must stay a single self-contained expression. Single- and double-quoted parts and
      * identifiers quoted with the driver quotes are skipped; the remaining code may not contain backslashes,
@@ -184,6 +184,7 @@ final class SqlSecurity
      * @param string       $closeQuote        Closing identifier quote of the driver
      * @param list<string> $forbiddenKeywords Keywords not allowed outside literals and quoted identifiers
      * @param string       $type              Fragment type (for error message)
+     * @param list<string> $topLevelKeywords  Keywords forbidden only outside parentheses
      *
      * @return string Validated fragment
      *
@@ -194,7 +195,8 @@ final class SqlSecurity
         string $openQuote,
         string $closeQuote,
         array $forbiddenKeywords,
-        string $type = 'expression'
+        string $type = 'expression',
+        array $topLevelKeywords = []
     ): string {
         if (0 !== preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F\\\]/', $fragment)) {
             throw new InvalidIdentifierException("Invalid {$type}: backslashes and control characters are not allowed");
@@ -209,12 +211,17 @@ final class SqlSecurity
         }
 
         $depth = 0;
+        $topLevelCode = '';
 
         foreach (str_split($code) as $char) {
             if ('(' === $char) {
                 ++$depth;
             } elseif (')' === $char) {
                 --$depth;
+            }
+
+            if (0 === $depth && [] !== $topLevelKeywords) {
+                $topLevelCode .= $char;
             }
 
             if ($depth < 0 || (',' === $char && 0 === $depth)) {
@@ -228,13 +235,15 @@ final class SqlSecurity
             throw new InvalidIdentifierException("Invalid {$type}: '{$fragment}'. Unbalanced parentheses");
         }
 
-        $keywords = '/\b(?:' . implode('|', array_map(static fn (string $keyword): string => preg_quote(
-            $keyword,
-            '/'
-        ), $forbiddenKeywords)) . ')\b/i';
+        foreach ([[$code, $forbiddenKeywords], [$topLevelCode, $topLevelKeywords]] as [$scope, $keywords]) {
+            if ([] === $keywords) {
+                continue;
+            }
 
-        if ([] !== $forbiddenKeywords && 0 !== preg_match($keywords, $code)) {
-            throw new InvalidIdentifierException("Invalid {$type}: '{$fragment}'. Forbidden SQL keyword");
+            $words = array_map(static fn (string $keyword): string => preg_quote($keyword, '/'), $keywords);
+            if (0 !== preg_match('/\b(?:' . implode('|', $words) . ')\b/i', $scope)) {
+                throw new InvalidIdentifierException("Invalid {$type}: '{$fragment}'. Forbidden SQL keyword");
+            }
         }
 
         return $fragment;
@@ -249,369 +258,10 @@ final class SqlSecurity
      */
     public static function getSqlFunctions(string $driver = QbConsts::DRIVER_PDO_MYSQL): array
     {
-        $common = [
-            'COUNT',
-            'SUM',
-            'AVG',
-            'MIN',
-            'MAX',
-            'COALESCE',
-            'NULLIF',
-            'CASE',
-            'CAST',
-            'UPPER',
-            'LOWER',
-            'LENGTH',
-            'SUBSTRING',
-            'TRIM',
-            'LTRIM',
-            'RTRIM',
-            'REPLACE',
-        ];
-
-        $specific = match ($driver) {
-            QbConsts::DRIVER_MYSQL, QbConsts::DRIVER_PDO_MYSQL => [
-                'GROUP_CONCAT',
-                'CONCAT',
-                'CONCAT_WS',
-                'IFNULL',
-                'IF',
-                'CONVERT',
-                'DATE',
-                'DATETIME',
-                'TIMESTAMP',
-                'NOW',
-                'CURDATE',
-                'CURTIME',
-                'CURRENT_DATE',
-                'CURRENT_TIME',
-                'CURRENT_TIMESTAMP',
-                'YEAR',
-                'MONTH',
-                'DAY',
-                'HOUR',
-                'MINUTE',
-                'SECOND',
-                'DATE_FORMAT',
-                'STR_TO_DATE',
-                'UNIX_TIMESTAMP',
-                'FROM_UNIXTIME',
-                'TIMESTAMPDIFF',
-                'DATEDIFF',
-                'DATE_ADD',
-                'DATE_SUB',
-                'ADDDATE',
-                'SUBDATE',
-                'REGEXP',
-                'LIKE',
-                'FIND_IN_SET',
-                'FIELD',
-                'ELT',
-                'CHAR_LENGTH',
-                'INSTR',
-                'LOCATE',
-                'POSITION',
-                'LEFT',
-                'RIGHT',
-                'LPAD',
-                'RPAD',
-                'REPEAT',
-                'REVERSE',
-                'SPACE',
-                'STRCMP',
-                'SUBSTR',
-                'SUBSTRING_INDEX',
-                'ABS',
-                'CEIL',
-                'CEILING',
-                'FLOOR',
-                'ROUND',
-                'TRUNCATE',
-                'MOD',
-                'POW',
-                'POWER',
-                'SQRT',
-                'RAND',
-                'SIGN',
-                'GREATEST',
-                'LEAST',
-                'MD5',
-                'SHA1',
-                'SHA2',
-            ],
-            QbConsts::DRIVER_POSTGRESQL, QbConsts::DRIVER_PGSQL => [
-                'STRING_AGG',
-                'ARRAY_AGG',
-                'CONCAT',
-                'CONCAT_WS',
-                'COALESCE',
-                'NULLIF',
-                'GREATEST',
-                'LEAST',
-                'NOW',
-                'CURRENT_DATE',
-                'CURRENT_TIME',
-                'CURRENT_TIMESTAMP',
-                'DATE_PART',
-                'DATE_TRUNC',
-                'EXTRACT',
-                'AGE',
-                'TO_CHAR',
-                'TO_DATE',
-                'TO_TIMESTAMP',
-                'INTERVAL',
-                'POSITION',
-                'STRPOS',
-                'SPLIT_PART',
-                'REGEXP_MATCH',
-                'REGEXP_MATCHES',
-                'REGEXP_REPLACE',
-                'REGEXP_SPLIT_TO_ARRAY',
-                'REGEXP_SPLIT_TO_TABLE',
-                'SIMILAR',
-                'LIKE',
-                'ILIKE',
-                'CHAR_LENGTH',
-                'CHARACTER_LENGTH',
-                'OCTET_LENGTH',
-                'BIT_LENGTH',
-                'OVERLAY',
-                'LPAD',
-                'RPAD',
-                'REPEAT',
-                'REVERSE',
-                'TRANSLATE',
-                'INITCAP',
-                'ASCII',
-                'CHR',
-                'MD5',
-                'ENCODE',
-                'DECODE',
-                'GEN_RANDOM_UUID',
-                'ABS',
-                'CEIL',
-                'CEILING',
-                'FLOOR',
-                'ROUND',
-                'TRUNC',
-                'MOD',
-                'POWER',
-                'SQRT',
-                'RANDOM',
-                'SIGN',
-                'JSON_BUILD_OBJECT',
-                'JSON_BUILD_ARRAY',
-                'JSONB_BUILD_OBJECT',
-                'JSONB_BUILD_ARRAY',
-                'JSON_EXTRACT_PATH',
-                'JSONB_EXTRACT_PATH',
-                'JSON_ARRAY_LENGTH',
-                'JSONB_ARRAY_LENGTH',
-                'ROW_NUMBER',
-                'RANK',
-                'DENSE_RANK',
-                'LAG',
-                'LEAD',
-            ],
-            QbConsts::DRIVER_CLICKHOUSE => [
-                'CONCAT',
-                'SUBSTRING',
-                'LENGTH',
-                'LOWER',
-                'UPPER',
-                'NOW',
-                'TODAY',
-                'YESTERDAY',
-                'TODATE',
-                'TODATETIME',
-                'TOTIMESTAMP',
-                'FORMATDATETIME',
-                'PARSEDATETIME',
-                'TOYYYYMM',
-                'TOYYYYMMDD',
-                'TOMONDAY',
-                'TOSTARTOFMONTH',
-                'TOSTARTOFQUARTER',
-                'TOSTARTOFYEAR',
-                'TOYEAR',
-                'TOMONTH',
-                'TODAYOFMONTH',
-                'TODAYOFWEEK',
-                'TOHOUR',
-                'TOMINUTE',
-                'TOSECOND',
-                'ARRAYCONCAT',
-                'ARRAYCOUNT',
-                'ARRAYFILTER',
-                'ARRAYMAP',
-                'ARRAYREDUCE',
-                'ARRAYREVERSE',
-                'ARRAYSORT',
-                'ARRAYUNIQ',
-                'GROUPARRAY',
-                'GROUPUNIQARRAY',
-                'GROUPBITAND',
-                'GROUPBITOR',
-                'GROUPBITXOR',
-                'IF',
-                'MULTIIF',
-                'MATCH',
-                'EXTRACT',
-                'EXTRACTALL',
-                'LIKE',
-                'NOTLIKE',
-                'ILIKE',
-                'POSITION',
-                'POSITIONUTF8',
-            ],
-            QbConsts::DRIVER_MSSQL => [
-                'STRING_AGG',
-                'CONCAT',
-                'CONCAT_WS',
-                'ISNULL',
-                'IIF',
-                'CHOOSE',
-                'CONVERT',
-                'TRY_CONVERT',
-                'GETDATE',
-                'GETUTCDATE',
-                'SYSDATETIME',
-                'SYSUTCDATETIME',
-                'CURRENT_TIMESTAMP',
-                'DATEPART',
-                'DATENAME',
-                'DATEADD',
-                'DATEDIFF',
-                'DATEDIFF_BIG',
-                'DATEFROMPARTS',
-                'DATETIMEFROMPARTS',
-                'EOMONTH',
-                'YEAR',
-                'MONTH',
-                'DAY',
-                'FORMAT',
-                'CHARINDEX',
-                'PATINDEX',
-                'LEN',
-                'DATALENGTH',
-                'LEFT',
-                'RIGHT',
-                'STUFF',
-                'REPLICATE',
-                'REVERSE',
-                'SPACE',
-                'STR',
-                'QUOTENAME',
-                'SOUNDEX',
-                'DIFFERENCE',
-                'ABS',
-                'CEILING',
-                'FLOOR',
-                'ROUND',
-                'POWER',
-                'SQRT',
-                'SQUARE',
-                'SIGN',
-                'RAND',
-                'CHECKSUM',
-                'HASHBYTES',
-                'NEWID',
-                'NEWSEQUENTIALID',
-                'ROW_NUMBER',
-                'RANK',
-                'DENSE_RANK',
-                'NTILE',
-                'LAG',
-                'LEAD',
-                'FIRST_VALUE',
-                'LAST_VALUE',
-            ],
-            QbConsts::DRIVER_ORACLE => [
-                'LISTAGG',
-                'CONCAT',
-                'NVL',
-                'NVL2',
-                'DECODE',
-                'TO_CHAR',
-                'TO_DATE',
-                'TO_TIMESTAMP',
-                'TO_NUMBER',
-                'SYSDATE',
-                'SYSTIMESTAMP',
-                'CURRENT_DATE',
-                'CURRENT_TIMESTAMP',
-                'EXTRACT',
-                'ADD_MONTHS',
-                'MONTHS_BETWEEN',
-                'NEXT_DAY',
-                'LAST_DAY',
-                'TRUNC',
-                'ROUND',
-                'INSTR',
-                'LENGTH',
-                'LENGTHB',
-                'SUBSTR',
-                'SUBSTRB',
-                'LPAD',
-                'RPAD',
-                'TRANSLATE',
-                'INITCAP',
-                'ASCII',
-                'CHR',
-                'SOUNDEX',
-                'ABS',
-                'CEIL',
-                'FLOOR',
-                'MOD',
-                'POWER',
-                'SQRT',
-                'SIGN',
-                'GREATEST',
-                'LEAST',
-                'DBMS_RANDOM',
-                'SYS_GUID',
-                'ROW_NUMBER',
-                'RANK',
-                'DENSE_RANK',
-                'LAG',
-                'LEAD',
-                'FIRST_VALUE',
-                'LAST_VALUE',
-            ],
-            QbConsts::DRIVER_SQLITE => [
-                'GROUP_CONCAT',
-                'CONCAT',
-                'IFNULL',
-                'NULLIF',
-                'DATE',
-                'TIME',
-                'DATETIME',
-                'JULIANDAY',
-                'STRFTIME',
-                'SUBSTR',
-                'INSTR',
-                'LIKE',
-                'GLOB',
-                'REGEXP',
-                'QUOTE',
-                'UNICODE',
-                'ZEROBLOB',
-                'HEX',
-                'UNHEX',
-                'RANDOMBLOB',
-                'ABS',
-                'ROUND',
-                'RANDOM',
-                'SIGN',
-                'TYPEOF',
-                'LAST_INSERT_ROWID',
-                'CHANGES',
-                'TOTAL_CHANGES',
-            ],
-            default => throw new UnsupportedFeatureException("Unsupported database driver: '{$driver}'"),
-        };
-
-        return array_merge($common, $specific);
+        return array_merge(
+            SqlConsts::COMMON_FUNCTIONS,
+            self::forDriver(SqlConsts::FUNCTIONS_BY_DRIVER, $driver)
+        );
     }
 
     /**
@@ -631,28 +281,60 @@ final class SqlSecurity
         string $driver = QbConsts::DRIVER_PDO_MYSQL
     ): string {
         $sqlKeywords = self::getDangerousKeywords($driver, true);
+        $result = '';
+        $start = 0;
+        $length = \strlen($expression);
+
+        for ($position = 0; $position < $length; ++$position) {
+            $char = $expression[$position];
+
+            if (! isset(SqlConsts::CLOSING_QUOTES[$char])) {
+                continue;
+            }
+
+            $result .= self::quoteExpressionCode(substr($expression, $start, $position - $start), $quote, $sqlKeywords);
+            $closing = SqlConsts::CLOSING_QUOTES[$char];
+            $end = self::findClosingQuote($expression, $position + 1, $closing, 'field expression');
+            $result .= substr($expression, $position, $end - $position + 1);
+            $position = $end;
+            $start = $end + 1;
+        }
+
+        return $result . self::quoteExpressionCode(substr($expression, $start), $quote, $sqlKeywords);
+    }
+
+    /**
+     * @param array<string> $sqlKeywords
+     */
+    private static function quoteExpressionCode(string $expression, string $quote, array $sqlKeywords): string
+    {
+        $closeQuote = '[' === $quote ? ']' : $quote;
         $quotedPattern = preg_quote($quote, '/');
 
         $pattern = '/(?<!' . $quotedPattern . ')\b([a-zA-Z_][a-zA-Z0-9_]*)\.([a-zA-Z_][a-zA-Z0-9_]*)\b(?!'
             . $quotedPattern . ')/';
 
-        $expression = (string) preg_replace_callback($pattern, static function ($matches) use ($quote, $sqlKeywords) {
-            $table = $matches[1];
-            $field = $matches[2];
+        $expression = (string) preg_replace_callback(
+            $pattern,
+            static function ($matches) use ($quote, $closeQuote, $sqlKeywords) {
+                $table = $matches[1];
+                $field = $matches[2];
 
-            if (\in_array(strtoupper($table), $sqlKeywords, true)) {
-                return $matches[0];
-            }
+                if (\in_array(strtoupper($table), $sqlKeywords, true)) {
+                    return $matches[0];
+                }
 
-            return $quote . $table . $quote . '.' . $quote . $field . $quote;
-        }, $expression);
+                return $quote . $table . $closeQuote . '.' . $quote . $field . $closeQuote;
+            },
+            $expression
+        );
 
         $singleFieldPattern = '/\b([A-Z_]+)\s*\(\s*(?<!' . $quotedPattern . ')([a-zA-Z_][a-zA-Z0-9_]*)(?!'
             . $quotedPattern . ')\s*\)/';
 
         return (string) preg_replace_callback(
             $singleFieldPattern,
-            static function ($matches) use ($quote, $sqlKeywords) {
+            static function ($matches) use ($quote, $closeQuote, $sqlKeywords) {
                 $func = $matches[1];
                 $field = $matches[2];
 
@@ -660,7 +342,7 @@ final class SqlSecurity
                     return $matches[0];
                 }
 
-                return $func . '(' . $quote . $field . $quote . ')';
+                return $func . '(' . $quote . $field . $closeQuote . ')';
             },
             $expression
         );
@@ -676,156 +358,11 @@ final class SqlSecurity
      */
     private static function getDangerousKeywords(string $driver, bool $includeFunctions = false): array
     {
-        $common = [
-            'SELECT',
-            'INSERT',
-            'UPDATE',
-            'DELETE',
-            'DROP',
-            'CREATE',
-            'ALTER',
-            'TRUNCATE',
-            'EXEC',
-            'EXECUTE',
-            'UNION',
-            'INTO',
-            'FROM',
-            'WHERE',
-            'HAVING',
-            'GROUP',
-            'ORDER',
-            'LIMIT',
-            'OFFSET',
-            'JOIN',
-            'LEFT',
-            'RIGHT',
-            'INNER',
-            'OUTER',
-            'CROSS',
-            'FULL',
-            'ON',
-            'USING',
-            'AS',
-            'DISTINCT',
-            'ALL',
-            'AND',
-            'OR',
-            'NOT',
-            'NULL',
-            'IS',
-            'IN',
-            'BETWEEN',
-            'LIKE',
-            'EXISTS',
-            'CASE',
-            'WHEN',
-            'THEN',
-            'ELSE',
-            'END',
-        ];
-
-        $specific = match ($driver) {
-            QbConsts::DRIVER_MYSQL, QbConsts::DRIVER_PDO_MYSQL => [
-                'LOAD_FILE',
-                'OUTFILE',
-                'DUMPFILE',
-                'INFORMATION_SCHEMA',
-                'LOAD',
-                'DATA',
-                'INFILE',
-                'FIELDS',
-                'LINES',
-                'TERMINATED',
-                'ENCLOSED',
-                'ESCAPED',
-                'STARTING',
-                'IGNORE',
-                'REPLACE',
-            ],
-            QbConsts::DRIVER_POSTGRESQL, QbConsts::DRIVER_PGSQL => [
-                'COPY',
-                'PROGRAM',
-                'STDIN',
-                'STDOUT',
-                'PG_READ_FILE',
-                'PG_LS_DIR',
-                'PG_STAT_FILE',
-                'XMLPARSE',
-                'XMLEXISTS',
-                'RETURNING',
-                'CONFLICT',
-                'NOTHING',
-                'EXCLUDED',
-            ],
-            QbConsts::DRIVER_CLICKHOUSE => [
-                'FINAL',
-                'SAMPLE',
-                'PREWHERE',
-                'ARRAY',
-                'GLOBAL',
-                'LOCAL',
-                'SETTINGS',
-                'FORMAT',
-                'ENGINE',
-                'PARTITION',
-                'OPTIMIZE',
-                'SYSTEM',
-                'KILL',
-                'ATTACH',
-                'DETACH',
-                'LIVE',
-                'MATERIALIZED',
-            ],
-            QbConsts::DRIVER_MSSQL => [
-                'BULK',
-                'OPENROWSET',
-                'OPENDATASOURCE',
-                'OPENQUERY',
-                'OPENXML',
-                'XP_CMDSHELL',
-                'SP_EXECUTESQL',
-                'RECONFIGURE',
-                'BACKUP',
-                'RESTORE',
-                'SHUTDOWN',
-                'SETUSER',
-                'DBCC',
-                'MERGE',
-                'OUTPUT',
-            ],
-            QbConsts::DRIVER_ORACLE => [
-                'CONNECT',
-                'RESOURCE',
-                'DBA',
-                'SYSDBA',
-                'SYSOPER',
-                'DBMS_PIPE',
-                'DBMS_LOB',
-                'UTL_FILE',
-                'UTL_HTTP',
-                'UTL_TCP',
-                'DBMS_SCHEDULER',
-                'DBMS_JOB',
-                'MERGE',
-                'DUAL',
-                'ROWNUM',
-            ],
-            QbConsts::DRIVER_SQLITE => [
-                'ATTACH',
-                'DETACH',
-                'PRAGMA',
-                'VACUUM',
-                'REINDEX',
-                'ANALYZE',
-                'EXPLAIN',
-                'AUTOINCREMENT',
-                'CONFLICT',
-                'ABORT',
-            ],
-            default => throw new UnsupportedFeatureException("Unsupported database driver: '{$driver}'"),
-        };
-
-        return array_merge($common, $specific, $includeFunctions ? self::getSqlFunctions($driver) : []);
+        return array_merge(
+            SqlConsts::COMMON_DANGEROUS_KEYWORDS,
+            self::forDriver(SqlConsts::DANGEROUS_KEYWORDS_BY_DRIVER, $driver),
+            $includeFunctions ? self::getSqlFunctions($driver) : []
+        );
     }
 
     /**
@@ -837,95 +374,22 @@ final class SqlSecurity
      */
     private static function getValidComparisonOperators(string $driver): array
     {
-        $common = [
-            '=',
-            '!=',
-            '<>',
-            '>',
-            '<',
-            '>=',
-            '<=',
-            'LIKE',
-            'NOT LIKE',
-            'IS',
-            'IS NOT',
-            'IN',
-            'NOT IN',
-            'BETWEEN',
-            'NOT BETWEEN',
-        ];
+        return array_merge(
+            SqlConsts::COMMON_COMPARISON_OPERATORS,
+            self::forDriver(SqlConsts::COMPARISON_OPERATORS_BY_DRIVER, $driver)
+        );
+    }
 
-        $specific = match ($driver) {
-            QbConsts::DRIVER_MYSQL, QbConsts::DRIVER_PDO_MYSQL => [
-                'REGEXP',
-                'NOT REGEXP',
-                'RLIKE',
-                'NOT RLIKE',
-                'SOUNDS LIKE',
-                '&',
-                '|',
-                '^',
-                '<<',
-                '>>',
-                'DIV',
-                'MOD',
-                '<=>',
-            ],
-            QbConsts::DRIVER_POSTGRESQL, QbConsts::DRIVER_PGSQL => [
-                'ILIKE',
-                'NOT ILIKE',
-                'SIMILAR TO',
-                'NOT SIMILAR TO',
-                'IS DISTINCT FROM',
-                'IS NOT DISTINCT FROM',
-                '~',
-                '~*',
-                '!~',
-                '!~*',
-                '@>',
-                '<@',
-                '?',
-                '?|',
-                '?&',
-                '->',
-                '->>',
-                '#>',
-                '#>>',
-                '&&',
-                '||',
-                '@?',
-                '@@',
-            ],
-            QbConsts::DRIVER_CLICKHOUSE => [
-                'GLOBAL IN',
-                'GLOBAL NOT IN',
-                'LIKE',
-                'NOT LIKE',
-                'ILIKE',
-                'NOT ILIKE',
-                '=~',
-                '!~',
-            ],
-            QbConsts::DRIVER_MSSQL => [
-                '!<',
-                '!>',
-            ],
-            QbConsts::DRIVER_ORACLE => [
-                'IS DISTINCT FROM',
-                'IS NOT DISTINCT FROM',
-            ],
-            QbConsts::DRIVER_SQLITE => [
-                'GLOB',
-                'NOT GLOB',
-                'MATCH',
-                'NOT MATCH',
-                'REGEXP',
-                'NOT REGEXP',
-            ],
-            default => throw new UnsupportedFeatureException("Unsupported database driver: '{$driver}'"),
-        };
+    /**
+     * @param array<string, list<string>> $byDriver
+     *
+     * @return list<string>
+     */
+    private static function forDriver(array $byDriver, string $driver): array
+    {
+        $dialect = QbConsts::DRIVER_PDO_MYSQL === $driver ? QbConsts::DRIVER_MYSQL : $driver;
 
-        return array_merge($common, $specific);
+        return $byDriver[$dialect] ?? throw new UnsupportedFeatureException("Unsupported database driver: '{$driver}'");
     }
 
     /**

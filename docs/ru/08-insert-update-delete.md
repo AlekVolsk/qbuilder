@@ -195,6 +195,10 @@ $qb->update('users')
 // WHERE (`email_verified` = 1) AND (`verified_at` IS NULL)
 ```
 
+### Ограничение количества изменяемых строк
+
+Для UPDATE и DELETE `limit(n)` поддерживается в MySQL/MariaDB (`LIMIT n`) и MS SQL Server (`TOP (n)`). На остальных диалектах положительный лимит вызывает `UnsupportedFeatureException`; поддержка SQLite не предполагается, поскольку зависит от опций сборки сервера. Смещение и `WITH TIES` для мутаций отклоняются на всех диалектах. `limit(0)` снимает ограничение. Лимит не гарантирует порядок выбора строк: для определённой выборки задайте ORDER BY и LIMIT внутри SELECT, переданного в `updateFromSelect()` или `deleteFromSelect()`.
+
 ### UPDATE с LIMIT (MySQL)
 
 ```php
