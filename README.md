@@ -1,7 +1,8 @@
 # QBuilder - SQL Query Builder
 
+![Version](https://img.shields.io/badge/Version-2.1.0-orange)
+[![PHP Version](https://img.shields.io/badge/PHP-8.4%2B-blue.svg)](https://www.php.net/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![PHP Version](https://img.shields.io/badge/php-8.4%2B-blue.svg)](https://www.php.net/)
 
 **QBuilder** is a PHP library that builds SQL query strings through a fluent API for MySQL/MariaDB, PostgreSQL, ClickHouse, MS SQL Server, Oracle and SQLite. It generates SQL only and does not open connections or execute queries.
 
