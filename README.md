@@ -12,6 +12,8 @@
 - Two syntaxes: method chaining and closures
 - Testo test suite, PHPStan at max level with strict rules
 
+**Cleaning up a legacy PHP project?** QBuilder lets you replace tangled SQL string concatenation with readable, fluent queries one at a time. Keep your existing database layer and stay in control of the SQL without bringing in a heavyweight ORM.
+
 > **Important note:** This library was developed using AI tools under the strict supervision of an agent powered by a neural network of biological origin.
 
 ## Installation
